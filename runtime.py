@@ -9,10 +9,11 @@ import hashlib
 import json
 import math
 import random
+import re
 import secrets
 import time
 import uuid
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 from i18n import translate
 from flask import Blueprint, abort, g, jsonify, redirect, render_template, request, session
@@ -22,7 +23,13 @@ from protocol.player_v6 import install as install_v6
 
 
 def track_artwork(track):
-    for thumbnail in reversed(track.get('thumbnails') or []):
+    thumbnails = track.get('thumbnails') or []
+    def area(thumbnail):
+        if not isinstance(thumbnail, dict):
+            return 0
+        width, height = thumbnail.get('width'), thumbnail.get('height')
+        return width * height if isinstance(width, (int, float)) and isinstance(height, (int, float)) else 0
+    for thumbnail in sorted(thumbnails, key=area, reverse=True):
         if not isinstance(thumbnail, dict):
             continue
         url = thumbnail.get('url')
@@ -36,6 +43,29 @@ def track_artwork(track):
         except ValueError:
             continue
     return None
+
+
+def monitor_artwork(url):
+    if not url:
+        return None
+    try:
+        parts = urlsplit(url)
+        if parts.scheme != 'https' or parts.username or parts.password:
+            return None
+        host = parts.hostname or ''
+        path = parts.path
+        if host.endswith('.googleusercontent.com'):
+            path = re.sub(r'=w(\d+)-h(\d+)(?=-|$)',
+                          lambda match: f'=w{max(1200, int(match[1]))}-h{max(1200, int(match[2]))}', path)
+            path = re.sub(r'=s(\d+)(?=-|$)',
+                          lambda match: f'=s{max(1200, int(match[1]))}', path)
+        elif host.endswith('.ytimg.com'):
+            path = re.sub(r'/(?:default|mqdefault|hqdefault|sddefault)\.jpg$', '/maxresdefault.jpg', path)
+        else:
+            return None
+        return urlunsplit(parts._replace(path=path))
+    except ValueError:
+        return None
 
 
 class EventBridge(Bridge):
@@ -312,9 +342,10 @@ def install_runtime(app, connect, execute, query, allowed, page):
             position = player.get('position') or 0
             if playing:
                 position += max(0, (bridge.now() - player['receivedAt']) / 1000)
+            artwork = bridge.artwork_for(current['id']) if known else None
             return jsonify(online=snapshot['online'], connected=snapshot['connected'],
                            title=current.get('title') if known else None,
-                           artwork=bridge.artwork_for(current['id']) if known else None,
+                           artwork=monitor_artwork(artwork), artworkFallback=artwork,
                            position=position if known else 0,
                            duration=player.get('duration') if known else None, playing=playing,
                            queue=[dict(title=item['title'], votes=item['votes'], duration=item.get('duration'))

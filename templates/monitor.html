@@ -82,7 +82,7 @@ let received = 0;
 let lastList = '';
 let artworkUrl = null;
 
-function showArtwork(url) {
+function showArtwork(url, fallback) {
   if (url === artworkUrl) return;
   artworkUrl = url;
   const container = byId('artwork');
@@ -96,10 +96,25 @@ function showArtwork(url) {
   image.referrerPolicy = 'no-referrer';
   image.addEventListener('load', () => {
     if (!container.contains(image)) return;
+    if (image.naturalWidth <= 120 && fallback && fallback !== image.src) {
+      image.src = fallback;
+      fallback = null;
+      return;
+    }
     container.hidden = false;
     byId('now').classList.add('has-artwork');
-  }, {once: true});
-  image.addEventListener('error', () => image.remove(), {once: true});
+  });
+  image.addEventListener('error', () => {
+    if (!container.contains(image)) return;
+    if (fallback && fallback !== image.src) {
+      image.src = fallback;
+      fallback = null;
+    } else {
+      container.hidden = true;
+      byId('now').classList.remove('has-artwork');
+      image.remove();
+    }
+  });
   container.append(image);
   image.src = url;
 }
@@ -125,7 +140,7 @@ function cell(className, text, label) {
 
 function render() {
   if (!state || state.offline) return;
-  showArtwork(state.online ? state.artwork : null);
+  showArtwork(state.online ? state.artwork : null, state.artworkFallback);
   byId('player-label').textContent = !state.online ? {{ t('Liveshow')|tojson }} :
     !state.connected ? {{ t('Speler niet bereikbaar')|tojson }} : state.playing ? {{ t('Nu aan het spelen')|tojson }} : {{ t('Playerstatus')|tojson }};
   byId('title').textContent = !state.online ? {{ t('Liveshow actief')|tojson }} :

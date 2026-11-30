@@ -48,6 +48,48 @@ class RuntimeTests(unittest.TestCase):
     def add(self, video=A, client=None):
         return self.post(client or self.client, '/party/add', video=video)
 
+    def test_monitor_uses_larger_existing_artwork_with_original_fallback(self):
+        from runtime import monitor_artwork, track_artwork
+        small = 'https://lh3.googleusercontent.com/cover=w60-h60-l90-rj'
+        large = 'https://lh3.googleusercontent.com/cover=w600-h600-l90-rj'
+        self.assertEqual(track_artwork({'thumbnails': [
+            {'url': large, 'width': 600, 'height': 600},
+            {'url': small, 'width': 60, 'height': 60}]}), large)
+        self.assertEqual(monitor_artwork(small), 'https://lh3.googleusercontent.com/cover=w1200-h1200-l90-rj')
+        self.assertEqual(monitor_artwork('https://lh3.googleusercontent.com/c=s1600'),
+                         'https://lh3.googleusercontent.com/c=s1600')
+        self.assertEqual(monitor_artwork('https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg'),
+                         'https://i.ytimg.com/vi/abcdefghijk/maxresdefault.jpg')
+        self.assertIsNone(monitor_artwork('https://example.com/image.jpg'))
+        self.assertIsNone(monitor_artwork(None))
+
+        class Covers(Music):
+            def search(self, *args, **kwargs):
+                tracks = super().search(*args, **kwargs)
+                tracks[0]['thumbnails'] = [{'url': small}]
+                return tracks
+
+        self.app.config['MUSIC_FACTORY'] = Covers
+        self.client.get('/party/search?q=test')
+        self.add()
+        self.sync(video='', state='unknown')
+        command = self.command().json['command']
+        self.ack(command)
+        self.sync()
+        state = self.client.get('/party/monitor/state').json
+        self.assertEqual(state['artwork'], monitor_artwork(small))
+        self.assertEqual(state['artworkFallback'], small)
+
+    def test_pc_manual_pairing_removed_qr_supported(self):
+        response = self.client.post('/party/api/ips/v1/pair/manual', headers=self.headers,
+                                    json={'eventId': self.headers['X-IPS-Event'], 'playerId': 'pc-test'})
+        self.assertEqual(response.status_code, 404)
+        response = self.client.post('/party/api/ips/v1/manage/pair',
+                                    headers={'X-CSRF-Token': self.csrf}, json={'serverUrl': 'https://localhost'})
+        self.assertEqual(response.status_code, 200)
+        page = self.client.get('/party/music').get_data(as_text=True)
+        self.assertNotIn('copyPair', page)
+
     def test_monitor_shows_event_queue_playback_and_offline(self):
         guest = self.app.test_client()
         self.assertIn(b'/party/monitor/state', guest.get('/party/monitor').data)
@@ -89,7 +131,7 @@ class RuntimeTests(unittest.TestCase):
         from unittest.mock import patch
         releases = [{'tag_name': 'v0.2.9-alpha2'}, {'tag_name': 'v0.2.11-alpha1', 'prerelease': True},
                     {'tag_name': 'v0.2.12', 'draft': True}]
-        with patch('release_info._next_check', 0), patch('release_info._available', None), \
+        with patch('release_info.VERSION', '0.2.10-alpha2'), patch('release_info._next_check', 0), patch('release_info._available', None), \
                 patch('release_info.urlopen', return_value=BytesIO(json.dumps(releases).encode())) as fetch:
             for _ in range(2):
                 self.assertEqual(self.client.get('/release-update').json['version'], 'v0.2.11-alpha1')
