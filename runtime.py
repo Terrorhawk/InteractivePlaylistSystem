@@ -16,6 +16,7 @@ import uuid
 from urllib.parse import urlsplit, urlunsplit
 
 from i18n import translate
+from layout import event_layout
 from flask import Blueprint, abort, g, jsonify, redirect, render_template, request, session
 from werkzeug.local import LocalProxy
 from protocol.ips_remote import Bridge, Conflict, VIDEO, same_secret
@@ -320,6 +321,27 @@ def install_runtime(app, connect, execute, query, allowed, page):
     def monitor_page(slug):
         return render_template('monitor.html', event_name=g.event['name'], slug=slug)
 
+    @app.get('/<slug>/monitor/qr.svg')
+    def visitor_qr(slug):
+        import io
+        import qrcode
+        from qrcode.image.svg import SvgPathFillImage
+        colors, enabled = event_layout(bridge.ns['settings'])
+        if not enabled:
+            abort(404)
+        scheme = 'https' if app.config['SESSION_COOKIE_SECURE'] else request.scheme
+        if request.args.get('scheme') in ('http', 'https'):
+            scheme = request.args['scheme']
+        image = qrcode.make(scheme+'://'+request.host+'/'+g.event['slug']+'/',
+                            image_factory=SvgPathFillImage, border=4)
+        output = io.BytesIO()
+        image.save(output)
+        svg = output.getvalue().decode('utf-8')
+        svg = svg.replace('fill="white"', 'fill="'+colors['qr_background']+'"')
+        svg = svg.replace('fill="#000000"', 'fill="'+colors['qr_foreground']+'"')
+        from flask import Response
+        return Response(svg, mimetype='image/svg+xml')
+
     @app.get('/<slug>/monitor/state', defaults={'monitor': True})
     @app.get('/<slug>/state')
     def state(slug, monitor=False):
@@ -343,7 +365,8 @@ def install_runtime(app, connect, execute, query, allowed, page):
             if playing:
                 position += max(0, (bridge.now() - player['receivedAt']) / 1000)
             artwork = bridge.artwork_for(current['id']) if known else None
-            return jsonify(online=snapshot['online'], connected=snapshot['connected'],
+            colors, show_qr = event_layout(bridge.ns['settings'])
+            return jsonify(layout=colors, monitorQr=show_qr, online=snapshot['online'], connected=snapshot['connected'],
                            title=current.get('title') if known else None,
                            artwork=monitor_artwork(artwork), artworkFallback=artwork,
                            position=position if known else 0,

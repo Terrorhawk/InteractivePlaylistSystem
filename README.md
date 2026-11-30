@@ -27,6 +27,10 @@ A global or site administrator can choose a default event at `/site/settings` on
 - **Add fallback music.** In **Fallback playlists**, add a YouTube Music playlist by URL or ID. IPS uses these tracks when no request is eligible to play. Click **Start queue** when you're ready.
 - **Share the event.** Guests open `/<event-slug>/` to search for tracks, request songs and vote on the queue. Open `/<event-slug>/monitor` on a TV to show the current track, countdown and upcoming music.
 
+## Event appearance
+
+Open **Layout settings** from the event administration block to change the event colors and enable or disable the visitor QR on the monitor. The QR opens the visitor page for that event. Changes to monitor colors and QR visibility appear automatically.
+
 ## Other installation options
 
 - **Existing MariaDB:** Create a dedicated database and user. Copy `.env.external-db.example` to `.env`, set the database connection values, and run `docker compose -f compose.external-db.yaml up -d --build`.

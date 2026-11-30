@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="{{ ips_language }}">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ event.name }} · {{ t('Layoutinstellingen') }}</title>
+{% include 'theme.html' %}
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ips-background); color: var(--ips-text); font: 16px/1.5 system-ui; }
+main { max-width: 1000px; margin: 32px auto; padding: 0 24px; }
+a { color: var(--ips-accent); }
+fieldset { margin: 24px 0; border: 1px solid var(--ips-border); border-radius: 16px; padding: 24px; background: var(--ips-panel); }
+legend { padding: 0 8px; font-weight: 700; }
+.colors { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 20px; }
+label { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+input[type=color] { width: 64px; height: 44px; padding: 3px; border: 1px solid var(--ips-input_border); background: var(--ips-background); }
+button { padding: 14px 20px; border: 0; border-radius: 10px; background: var(--ips-accent); color: var(--ips-button_text); font: 700 16px system-ui; }
+</style></head>
+<body><main>
+<a href="/{{ event.slug }}/music">← {{ t('Playerbediening') }}</a>
+<h1>{{ t('Layoutinstellingen') }} · {{ event.name }}</h1>
+<form method="post">
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="revision" value="{{ event.revision }}">
+<fieldset><legend>{{ t('Monitor') }}</legend>
+<label>{{ t('Toon bezoekers-QR op de monitor') }}<input type="checkbox" name="monitor_qr" value="yes" {% if monitor_qr %}checked{% endif %}></label>
+</fieldset>
+<fieldset><legend>{{ t('Kleuren') }}</legend><div class="colors">
+{% for key, spec in color_settings.items() %}
+<label>{{ t(spec[0]) }}<input type="color" name="{{ key }}" value="{{ layout_colors[key] }}" required></label>
+{% endfor %}</div></fieldset>
+<button>{{ t('Opslaan') }}</button>
+</form></main>{% include 'footer.html' %}</body></html>

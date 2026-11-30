@@ -1,0 +1,11 @@
+<style>
+:root {
+{% for key, value in layout_colors.items() %}
+  --ips-{{ key }}: {{ value }};
+  --ips-{{ key }}_11: {{ value }}11;
+  --ips-{{ key }}_66: {{ value }}66;
+  --ips-{{ key }}_80: {{ value }}80;
+  --ips-{{ key }}_e6: {{ value }}e6;
+{% endfor %}
+}
+</style>

@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 import pymysql
 from flask import Flask, abort, g, jsonify, redirect, render_template, request, session
 from i18n import translate
+from layout import COLORS, event_layout
 from management import mutate
 from release_info import RELEASES_URL, VERSION, available_update
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -84,6 +85,43 @@ def create_app(config=None):
     def query(sql, args=(), one=False):
         cursor = execute(g.db, sql, args)
         return cursor.fetchone() if one else cursor.fetchall()
+
+    @app.context_processor
+    def theme_context():
+        event = getattr(g, 'event', None)
+        if event is None and getattr(g, 'site', None) and request.view_args and request.view_args.get('slug'):
+            event = query('SELECT * FROM events WHERE site_id=? AND slug=?',
+                          (g.site['id'], request.view_args['slug']), one=True)
+        colors, show_qr = event_layout(json.loads(event['settings']) if event else {})
+        return dict(layout_colors=colors, monitor_qr=show_qr)
+
+    @app.route('/<slug>/layout', methods=['GET', 'POST'])
+    def layout_settings(slug):
+        if not g.site:
+            abort(404)
+        event = query('SELECT * FROM events WHERE site_id=? AND slug=?', (g.site['id'], slug), one=True)
+        if not event:
+            abort(404)
+        if not g.user:
+            return redirect('/'+slug+'/login')
+        if not allowed(event=event):
+            abort(403)
+        settings = json.loads(event['settings'])
+        if request.method == 'POST':
+            colors = {}
+            for key in COLORS:
+                value = request.form.get(key, '')
+                if not re.fullmatch(r'#[0-9a-fA-F]{6}', value):
+                    abort(400, 'Ongeldige kleur.')
+                colors[key] = value
+            settings['layout'] = {**colors, 'monitor_qr': request.form.get('monitor_qr') == 'yes'}
+            cursor = execute(g.db, 'UPDATE events SET settings=?,revision=revision+1 WHERE id=? AND revision=?',
+                             (json.dumps(settings), event['id'], request.form.get('revision', '')))
+            if cursor.rowcount != 1:
+                abort(409, 'Instellingen zijn ondertussen gewijzigd. Herlaad de pagina.')
+            g.db.commit()
+            return redirect(request.path)
+        return render_template('layout.html', event=event, csrf=session['csrf'], color_settings=COLORS)
     with app.app_context():
         db = connect()
         try:
@@ -290,8 +328,8 @@ def create_app(config=None):
             name = request.form.get('name', '').strip()
             if not name or len(name) > 120:
                 abort(400, 'Eventnaam vereist, maximaal 120 tekens.')
-            settings = {}
             previous=json.loads(event['settings']) if event else {}
+            settings = dict(previous)
             offline_text=request.form.get('offline_text',previous.get('offline_text','')).strip()
             if len(offline_text)>300:
                 abort(400,'Offlinetekst mag maximaal 300 tekens bevatten.')

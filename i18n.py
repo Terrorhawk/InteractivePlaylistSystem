@@ -219,7 +219,32 @@ ENGLISH = {
     " · 2 minuten geldig, één keer te gebruiken. Tik daarna op Bewaar in de app.": " · valid for 2 minutes and single use. Then tap Save in the app.",
     "Dit is een link naar één nummer, niet naar een playlist. Open de playlist zelf en kopieer de playlistlink met list= in het adres.": "This link points to a single track. Open the playlist and copy its URL including list=.",
     "Maximaal {limit} aanvragen per {minutes} minuten.": "Up to {limit} requests every {minutes} minutes.",
-    "Maximaal {limit} downvotes per {minutes} minuten.": "Up to {limit} downvotes every {minutes} minutes."
+    "Maximaal {limit} downvotes per {minutes} minuten.": "Up to {limit} downvotes every {minutes} minutes.",
+    "Layoutinstellingen": "Layout settings",
+    "Toon bezoekers-QR op de monitor": "Show visitor QR on the monitor",
+    "Kleuren": "Colors",
+    "Achtergrond": "Background",
+    "Panelen": "Panels",
+    "Randen": "Borders",
+    "Tekst": "Text",
+    "Secundaire tekst": "Secondary text",
+    "Basiskleur / accent": "Base color / accent",
+    "Tekst op accentknoppen": "Accent button text",
+    "Muziekicoon": "Music icon",
+    "Secundaire knoppen": "Secondary buttons",
+    "Stemknoppen": "Vote buttons",
+    "Tekst op stemknoppen": "Vote button text",
+    "Invoervelden": "Input borders",
+    "Meldingen achtergrond": "Notice background",
+    "Meldingen rand": "Notice border",
+    "Foutmeldingen": "Errors",
+    "Playerverloop": "Player gradient",
+    "Monitor lichteffect": "Monitor glow",
+    "Offline achtergrond": "Offline background",
+    "QR achtergrond": "QR background",
+    "QR voorgrond": "QR foreground",
+    "QR-code naar de bezoekerspagina": "QR code to the visitor page",
+    "Ongeldige kleur.": "Invalid color."
 }
 
 def translate(text, language):

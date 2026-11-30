@@ -48,6 +48,45 @@ class RuntimeTests(unittest.TestCase):
     def add(self, video=A, client=None):
         return self.post(client or self.client, '/party/add', video=video)
 
+    def test_event_layout_colors_qr_and_settings_preservation(self):
+        from layout import COLORS
+        from unittest.mock import patch
+        import qrcode
+        colors = {key: value[1] for key, value in COLORS.items()}
+        colors['accent'] = '#ff8800'
+        colors['qr_background'] = '#eeeeee'
+        colors['qr_foreground'] = '#111111'
+        result = self.post(self.client, '/party/layout', revision=1, monitor_qr='yes', **colors)
+        self.assertEqual(result.status_code, 302)
+        guest = self.app.test_client()
+        state = guest.get('/party/monitor/state').json
+        self.assertEqual(state['layout']['accent'], '#ff8800')
+        self.assertTrue(state['monitorQr'])
+        self.assertIn('--ips-accent: #ff8800', guest.get('/party/').get_data(as_text=True))
+        with patch('qrcode.make', wraps=qrcode.make) as make:
+            response = guest.get('/party/monitor/qr.svg?scheme=https')
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(response.content_type.startswith('image/svg+xml'))
+            self.assertEqual(make.call_args.args[0], 'https://localhost/party/')
+            self.assertIn('#eeeeee', response.get_data(as_text=True))
+            self.assertIn('#111111', response.get_data(as_text=True))
+        self.assertEqual(guest.get('/party/layout').status_code, 302)
+        self.assertEqual(self.post(guest, '/party/layout', revision=2, **colors).status_code, 302)
+        self.assertEqual(self.post(self.client, '/party/layout', revision=1, **colors).status_code, 409)
+        self.assertEqual(self.post(self.client, '/party/layout', revision=2, **{**colors, 'text':'red;bad'}).status_code, 400)
+        self.event(revision=2, request_limit=7)
+        self.assertEqual(guest.get('/party/monitor/state').json['layout']['accent'], '#ff8800')
+        self.assertEqual(self.post(self.client, '/party/layout', revision=3, **colors).status_code, 302)
+        self.assertFalse(guest.get('/party/monitor/state').json['monitorQr'])
+        self.assertEqual(guest.get('/party/monitor/qr.svg').status_code, 404)
+
+    def test_layout_does_not_change_other_events(self):
+        from layout import COLORS
+        self.event('other')
+        colors = {key: value[1] for key, value in COLORS.items()}
+        self.post(self.client, '/party/layout', revision=1, **{**colors,'accent':'#ff0000'})
+        self.assertEqual(self.client.get('/other/monitor/state').json['layout']['accent'], '#b7f36b')
+
     def test_monitor_uses_larger_existing_artwork_with_original_fallback(self):
         from runtime import monitor_artwork, track_artwork
         small = 'https://lh3.googleusercontent.com/cover=w60-h60-l90-rj'
