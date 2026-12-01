@@ -40,6 +40,6 @@ Enable **New Year on the monitor** in Layout settings for an annual December 31 
 ## Other installation options
 
 - **Existing MariaDB:** Create a dedicated database and user. Copy `.env.external-db.example` to `.env`, set the database connection values, and run `docker compose -f compose.external-db.yaml up -d --build`.
-- **Portainer:** Build the local image with `docker build -t ips-multisite:0.2.17-alpha1 .`. Use `portainer-stack.yaml` for bundled MariaDB or `portainer-external-db.yaml` for an existing database. Set the corresponding environment variables in the stack.
+- **Portainer:** Build the local image with `docker build -t ips-multisite:0.2.17-alpha2 .`. Use `portainer-stack.yaml` for bundled MariaDB or `portainer-external-db.yaml` for an existing database. Set the corresponding environment variables in the stack.
 
 This is an alpha release intended for testing.

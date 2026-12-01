@@ -11,7 +11,7 @@ fi
 
 apt-get update
 apt-get install -y --no-install-recommends \
-  chromium dnsmasq network-manager openbox python3 raspi-config unclutter-xfixes \
+  chromium dnsmasq network-manager openbox python3 raspi-config systemd-timesyncd unclutter-xfixes \
   x11-xserver-utils xinit xserver-xorg xserver-xorg-input-libinput \
   xserver-xorg-video-fbdev
 
@@ -38,6 +38,18 @@ else
 fi
 
 systemctl enable --now NetworkManager
+
+# Keep the clock accurate for event countdowns. timesyncd retries when network
+# access becomes available and polls again regularly while the Pi is online.
+install -d -m 0755 /etc/systemd/timesyncd.conf.d
+cat >/etc/systemd/timesyncd.conf.d/ips.conf <<'EOF'
+[Time]
+NTP=0.pool.ntp.org 1.pool.ntp.org
+FallbackNTP=2.pool.ntp.org 3.pool.ntp.org
+EOF
+timedatectl set-ntp true
+systemctl enable --now systemd-timesyncd.service
+
 install -d -m 0750 /opt/ips-monitor /etc/ips-monitor /var/lib/ips-monitor
 if ! id ips >/dev/null 2>&1; then useradd -m -s /bin/bash -G sudo ips; fi
 usermod -aG sudo ips

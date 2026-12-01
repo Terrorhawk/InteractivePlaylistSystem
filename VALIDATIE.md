@@ -50,3 +50,9 @@ Klaargezet: testknop in layoutbeheer voor alle monitors van het event (10 second
 Klaargezet voor volgende build: subtiel bewegende SVG-golflijnen over de volledige monitorachtergrond, in eventaccent- en gloedkleuren. Effect blijft zichtbaar naast het artworkblok; reduced-motion schakelt beweging uit.
 
 0.2.17-alpha1: volledige monitorachtergrond met bewegende golflijnen; artwork en informatie blijven op de voorgrond. Monitor-template gerenderd en JavaScript gecontroleerd. Pi-bestanden gelijk aan 0.2.16-alpha1, met releaseversie 0.2.17-alpha1.
+
+Klaargezet na 0.2.17: alle monitorachtergrondlijnen en de gloed staan stil. Vuurwerk beperkt tot één uitbarsting met 32 vonken, maximaal 20 fps en canvas maximaal 960x540. Losse HTML-demo bijgewerkt. JavaScript-syntax en gesimuleerde animatiegrenzen gecontroleerd; echte Pi-prestaties nog te beoordelen.
+
+Vuurwerkaanvulling: afwisselend één en twee uitbarstingen, maximaal 64 vonken tegelijk; 20 fps en canvaslimiet behouden. Afwisseling met gesimuleerde animatie gecontroleerd.
+
+0.2.17-alpha2: stilstaande achtergrondlijnen en gloed; lichter vuurwerk met afwisselend 1/2 uitbarstingen, maximaal 64 vonken, 20 fps en canvas maximaal 960x540. Actuele Pi-install.sh inclusief systemd-timesyncd/NTP opgenomen. Pagina gerenderd, JavaScript en Pi-shellsyntax gecontroleerd. Werkelijke prestaties en NTP-synchronisatie op Pi nog ter plaatse te testen.
