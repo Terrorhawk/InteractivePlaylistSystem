@@ -46,3 +46,7 @@ Nieuwjaaraanvulling: countdowntekst instelbaar per event (maximaal 160 tekens, l
 Klaargezet: testknop in layoutbeheer voor alle monitors van het event (10 seconden countdown, 30 seconden nieuwjaarswens) en stopknop. Teststatus duurzaam in eventinstellingen, automatisch verlopen en beschermd met autorisatie, CSRF en revisiecontrole. Geen build gemaakt.
 
 0.2.16-alpha1: gezamenlijke release van monitorindeling, schermkaarten, instelbare nieuwjaarsweergave en monitortest, plus de actuele Pi Openbox/X11-installatie en software-updateprocedure uit de gedeelde werkmap. Alle 66 tests geslaagd; paginascripts met node --check en Pi-shellscripts met bash -n gecontroleerd. Shellbestanden hebben LF-regelafbrekingen; Pi-versiebestand volgt de serverrelease. Docker-build en echte Pi-hardware niet lokaal gevalideerd.
+
+Klaargezet voor volgende build: subtiel bewegende SVG-golflijnen over de volledige monitorachtergrond, in eventaccent- en gloedkleuren. Effect blijft zichtbaar naast het artworkblok; reduced-motion schakelt beweging uit.
+
+0.2.17-alpha1: volledige monitorachtergrond met bewegende golflijnen; artwork en informatie blijven op de voorgrond. Monitor-template gerenderd en JavaScript gecontroleerd. Pi-bestanden gelijk aan 0.2.16-alpha1, met releaseversie 0.2.17-alpha1.
