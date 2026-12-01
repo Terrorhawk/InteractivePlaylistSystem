@@ -16,7 +16,7 @@ import uuid
 from urllib.parse import urlsplit, urlunsplit
 
 from i18n import translate
-from layout import event_layout
+from layout import event_layout, new_year_schedule, new_year_schedule
 from flask import Blueprint, abort, g, jsonify, redirect, render_template, request, session
 from werkzeug.local import LocalProxy
 from protocol.ips_remote import Bridge, Conflict, VIDEO, same_secret
@@ -349,7 +349,7 @@ def install_runtime(app, connect, execute, query, allowed, page):
     def state(slug, monitor=False):
         admin = not monitor and allowed(event=g.event)
         if bridge.ns['visitor_offline'] and not admin:
-            return jsonify(offline=True,offlineText=offline_message())
+            return jsonify(offline=True,offlineText=offline_message(), **({'newYear': new_year_schedule(bridge.ns['settings']), 'serverTime': bridge.now()} if monitor else {}))
         snapshot = bridge.snapshot()
         player = dict(snapshot['status'] or {})
         if not admin:
@@ -369,7 +369,7 @@ def install_runtime(app, connect, execute, query, allowed, page):
                 position += max(0, (bridge.now() - player['receivedAt']) / 1000)
             artwork = bridge.artwork_for(current['id']) if known else None
             colors, show_qr = event_layout(bridge.ns['settings'])
-            return jsonify(layout=colors, monitorQr=show_qr, online=snapshot['online'], connected=snapshot['connected'],
+            return jsonify(newYear=new_year_schedule(bridge.ns['settings']), serverTime=bridge.now(), layout=colors, monitorQr=show_qr, online=snapshot['online'], connected=snapshot['connected'],
                            title=current.get('title') if known else None,
                            artwork=monitor_artwork(artwork), artworkFallback=artwork,
                            position=position if known else 0,
@@ -411,7 +411,7 @@ def install_runtime(app, connect, execute, query, allowed, page):
                 if not VIDEO.fullmatch(video):
                     continue
                 artist = ', '.join(a.get('name', '') for a in track.get('artists', []) if a.get('id'))
-                title = (str(track.get('title', 'Onbekend'))+' — '+artist).strip(' —')[:240]
+                title = (str(track.get('title', 'Onbekend'))+' â€” '+artist).strip(' â€”')[:240]
                 duration = track.get('duration_seconds')
                 if not isinstance(duration, int) or duration <= 0:
                     parts = str(track.get('duration') or '').split(':')
@@ -647,7 +647,7 @@ def install_runtime(app, connect, execute, query, allowed, page):
                     parameters = parse_qs(urlsplit(code).query)
                     code = parameters.get('list', [''])[0]
                     if not code and parameters.get('v'):
-                        abort(400, 'Dit is een link naar één nummer, niet naar een playlist. Open de playlist zelf en kopieer de playlistlink met list= in het adres.')
+                        abort(400, 'Dit is een link naar Ã©Ã©n nummer, niet naar een playlist. Open de playlist zelf en kopieer de playlistlink met list= in het adres.')
                 if not code or any(not (c.isalnum() or c in '_-') for c in code):
                     abort(400, 'Ongeldige playlist-ID.')
                 playlist = catalogue().get_playlist(code, limit=500)

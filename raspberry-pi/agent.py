@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-import hashlib, json, os, secrets, subprocess, threading, time, platform, socket, re
+import hashlib, json, os, secrets, subprocess, threading, time, platform, socket, re, shutil
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, quote, urlsplit
 import urllib.request, urllib.error
 
 ROOT=Path('/var/lib/ips-monitor'); ROOT.mkdir(parents=True,exist_ok=True)
@@ -51,9 +51,23 @@ def metadata():
    if '=' in line:
     k,v=line.split('=',1); os_release[k]=v.strip('"')
  except Exception:pass
- updates=command(['sh','-c','apt-get -s upgrade 2>/dev/null | awk "/^Inst /{n++} END{print n+0}"'],30)
+ updates=pending_updates()
  memory=command(['sh','-c',"awk '/MemTotal/ {printf \"%.1f GB\", $2/1024/1024}' /proc/meminfo"])
- return {'hostname':socket.gethostname(),'model':model or platform.machine(),'serial':serial,'mac':mac,'ip':ip,'network':command(['nmcli','-t','-f','NAME,TYPE,DEVICE','connection','show','--active']).replace('\n',', '),'interface':iface,'os':os_release.get('PRETTY_NAME','Linux'),'os_version':os_release.get('VERSION_ID',''),'monitor_version':'0.1.0','arch':platform.machine(),'ram':memory,'updates':updates}
+ try: monitor_version=Path('/opt/ips-monitor/VERSION').read_text().strip()
+ except Exception: monitor_version='unknown'
+ return {'hostname':socket.gethostname(),'model':model or platform.machine(),'serial':serial,'mac':mac,'ip':ip,'network':command(['nmcli','-t','-f','NAME,TYPE,DEVICE','connection','show','--active']).replace('\n',', '),'interface':iface,'os':os_release.get('PRETTY_NAME','Linux'),'os_version':os_release.get('VERSION_ID',''),'monitor_version':monitor_version,'arch':platform.machine(),'ram':memory,'updates':updates}
+
+def pending_updates():
+ cache=ROOT/'os-updates.json'; now=time.time()
+ try:
+  saved=json.loads(cache.read_text())
+  if now-saved.get('checked',0)<21600:return str(saved.get('count','unknown'))
+ except Exception:pass
+ output=command(['sh','-c','apt-get -s upgrade 2>/dev/null | awk "/^Inst /{n++} END{print n+0}"'],120)
+ count=output if output.isdigit() else 'unknown'
+ try:cache.write_text(json.dumps({'checked':now,'count':count}))
+ except Exception:pass
+ return count
 
 def run_command(job):
  kind=job.get('type')
@@ -69,12 +83,24 @@ def run_command(job):
   value=job.get('value','')
   if value: subprocess.run(['chpasswd'],input='ips:'+value,text=True,check=False)
  elif kind=='software_update':
-  for filename in ('agent.py','launcher.py','setup.html'):
-   try:
+  update_dir=ROOT/'software-update'
+  try:
+   shutil.rmtree(update_dir,ignore_errors=True)
+   update_dir.mkdir(mode=0o700)
+   for filename in ('agent.py','launcher.py','setup.html','install.sh'):
     with urllib.request.urlopen(SERVER+'/api/monitor/v1/software/'+filename,timeout=30) as response:
-     Path('/opt/ips-monitor/'+filename).write_bytes(response.read())
-   except Exception: return
-  subprocess.run(['systemctl','restart','ips-monitor-agent.service','ips-monitor-launcher.service'],check=False)
+     (update_dir/filename).write_bytes(response.read())
+   with urllib.request.urlopen(SERVER+'/api/monitor/v1/software/version',timeout=30) as response:
+    package_version=json.loads(response.read()).get('version','unknown')
+   (update_dir/'VERSION').write_text(package_version+'\n')
+   runner=update_dir/'run-update.sh'
+   runner.write_text('#!/bin/bash\nset -euo pipefail\nsleep 10\nexec /bin/bash "$(dirname "$0")/install.sh" "$1"\n')
+   runner.chmod(0o700)
+   unit='ips-monitor-software-update-'+secrets.token_hex(4)
+   subprocess.run(['systemd-run','--unit='+unit,'--collect','/bin/bash',str(runner),SERVER],
+                  check=True,capture_output=True,text=True,timeout=15)
+  except Exception:
+   shutil.rmtree(update_dir,ignore_errors=True)
 
 def start_ap():
  ssid='IPS-Setup-'+ID[-4:]
@@ -90,6 +116,28 @@ def http_json(url, state, method='GET', payload=None):
  if state.get('secret'):headers['Authorization']='Bearer '+state['secret']
  req=urllib.request.Request(url,data=data,headers=headers,method=method)
  with urllib.request.urlopen(req,timeout=8) as r:return json.loads(r.read())
+
+def navigate_browser(url):
+ try:
+  with urllib.request.urlopen('http://127.0.0.1:9222/json/list',timeout=2) as r: tabs=json.loads(r.read())
+  pages=[t for t in tabs if t.get('type')=='page']
+  target=urlsplit(url)
+  def same_page(candidate):
+   current=urlsplit(candidate or '')
+   # Reverse proxies may redirect HTTP to HTTPS; that is still the assigned monitor page.
+   return (current.netloc.lower(),current.path.rstrip('/') or '/',current.query)==(target.netloc.lower(),target.path.rstrip('/') or '/',target.query)
+  if any(same_page(t.get('url')) for t in pages):return True
+  # Chromium can report an empty URL while a newly opened tab is still navigating.
+  # Avoid opening another tab during that brief window.
+  if any(not t.get('url') for t in pages):return False
+  req=urllib.request.Request('http://127.0.0.1:9222/json/new?'+quote(url,safe=':/?=&'),method='PUT')
+  with urllib.request.urlopen(req,timeout=3) as r: new=json.loads(r.read())
+  for tab in pages:
+   if tab.get('id')!=new.get('id'):
+    try:urllib.request.urlopen('http://127.0.0.1:9222/json/close/'+tab['id'],timeout=2).read()
+    except Exception:pass
+  return True
+ except Exception:return False
 def poll():
  while True:
   state=load()
@@ -111,6 +159,11 @@ def poll():
     if new_url and new_url != state.get('url'):
      state['url']=new_url; save(state)
     if new_url:Path('/var/lib/ips-monitor/current-url').write_text(new_url+'\n')
+    if new_url and (new_url != state.get('browser_url') or time.time()-state.get('browser_checked',0)>=60):
+     state['browser_url']=new_url
+     state['browser_checked']=time.time()
+     save(state)
+     navigate_browser(new_url)
    except Exception: pass
   elif not state.get('wifi_setup'):
    threading.Thread(target=start_ap,daemon=True).start(); state['wifi_setup']=True; save(state)

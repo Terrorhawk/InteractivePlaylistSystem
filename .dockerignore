@@ -19,3 +19,6 @@
 
 !raspberry-pi/
 !raspberry-pi/**
+
+raspberry-pi/*.zip
+raspberry-pi/**/__pycache__/

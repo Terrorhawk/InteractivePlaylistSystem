@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 import pymysql
 from flask import Flask, abort, g, jsonify, redirect, render_template, request, session
 from i18n import translate
-from layout import COLORS, event_layout
+from layout import COLORS, event_layout, new_year_settings
 from management import mutate
 from release_info import RELEASES_URL, VERSION, available_update
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -94,7 +94,7 @@ def create_app(config=None):
             event = query('SELECT * FROM events WHERE site_id=? AND slug=?',
                           (g.site['id'], request.view_args['slug']), one=True)
         colors, show_qr = event_layout(json.loads(event['settings']) if event else {})
-        return dict(layout_colors=colors, monitor_qr=show_qr)
+        return dict(layout_colors=colors, monitor_qr=show_qr, new_year=new_year_settings(json.loads(event['settings']) if event else {}))
 
     @app.route('/<slug>/layout', methods=['GET', 'POST'])
     def layout_settings(slug):
@@ -109,13 +109,52 @@ def create_app(config=None):
             abort(403)
         settings = json.loads(event['settings'])
         if request.method == 'POST':
+            action = request.form.get('action')
+            if action in ('new_year_test', 'new_year_test_stop'):
+                from datetime import datetime
+                from zoneinfo import ZoneInfo
+                from time import time
+                layout = settings.setdefault('layout', {})
+                if action == 'new_year_test':
+                    stamp = time()*1000
+                    text = request.form.get('new_year_text', new_year_settings(settings)['text']).strip()
+                    if len(text) > 160:
+                        abort(400, 'Countdowntekst is te lang (maximaal 160 tekens).')
+                    zone = ZoneInfo(new_year_settings(settings)['timezone'])
+                    layout['new_year_test'] = dict(enabled=True, start=stamp, midnight=stamp+10000,
+                                                   end=stamp+40000, year=datetime.now(zone).year+1, text=text)
+                else:
+                    layout.pop('new_year_test', None)
+                cursor = execute(g.db, 'UPDATE events SET settings=?,revision=revision+1 WHERE id=? AND revision=?',
+                                 (json.dumps(settings), event['id'], request.form.get('revision', '')))
+                if cursor.rowcount != 1:
+                    abort(409, 'Instellingen zijn ondertussen gewijzigd. Herlaad de pagina.')
+                g.db.commit()
+                return redirect(request.path+'?test='+('started' if action == 'new_year_test' else 'stopped'))
             colors = {}
             for key in COLORS:
                 value = request.form.get(key, '')
                 if not re.fullmatch(r'#[0-9a-fA-F]{6}', value):
                     abort(400, 'Ongeldige kleur.')
                 colors[key] = value
-            settings['layout'] = {**colors, 'monitor_qr': request.form.get('monitor_qr') == 'yes'}
+            countdown_text = request.form.get('new_year_text', '').strip()
+            if len(countdown_text) > 160:
+                abort(400, 'Countdowntekst is te lang (maximaal 160 tekens).')
+            start = request.form.get('new_year_start', '23:30')
+            if not re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]', start):
+                abort(400, 'Ongeldige starttijd.')
+            from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+            try:
+                minutes = int(request.form.get('new_year_minutes', '15'))
+                if not 1 <= minutes <= 120:
+                    raise ValueError()
+                timezone = request.form.get('new_year_timezone', 'Europe/Amsterdam')
+                ZoneInfo(timezone)
+            except (ValueError, ZoneInfoNotFoundError):
+                abort(400, 'Ongeldige duur of tijdzone.')
+            settings['layout'] = {**({'new_year_test': settings['layout']['new_year_test']} if settings.get('layout', {}).get('new_year_test') else {}), **colors, 'monitor_qr': request.form.get('monitor_qr') == 'yes',
+                                  'new_year': dict(enabled=request.form.get('new_year_enabled') == 'yes',
+                                                   start=start, minutes=minutes, timezone=timezone, text=countdown_text)}
             cursor = execute(g.db, 'UPDATE events SET settings=?,revision=revision+1 WHERE id=? AND revision=?',
                              (json.dumps(settings), event['id'], request.form.get('revision', '')))
             if cursor.rowcount != 1:
@@ -283,7 +322,9 @@ def create_app(config=None):
     @app.get('/api/monitor/v1/software/<filename>')
     def monitor_software(filename):
         from flask import send_from_directory
-        if filename not in ('agent.py', 'launcher.py', 'setup.html', 'update.sh'):
+        if filename == 'version':
+            return jsonify(version=VERSION)
+        if filename not in ('agent.py', 'launcher.py', 'setup.html', 'install.sh', 'update.sh'):
             abort(404)
         return send_from_directory(os.path.join(os.path.dirname(__file__), 'raspberry-pi'), filename, conditional=True)
 

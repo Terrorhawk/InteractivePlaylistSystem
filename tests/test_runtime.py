@@ -75,6 +75,76 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(self.app.test_client().get('/party/admin/get-playlists').status_code, 403)
         self.assertEqual(management['total_songs'], 500)
 
+    def test_new_year_monitor_test_start_expiry_and_stop(self):
+        import time
+        self.now = time.time()
+        from datetime import datetime, timezone
+        from layout import new_year_schedule
+        response = self.post(self.client, '/party/layout', revision=1,
+                             action='new_year_test', new_year_text='Test countdown')
+        self.assertEqual(response.status_code, 302)
+        state = self.client.get('/party/monitor/state').json
+        # Query the stored schedule using a deterministic time, independent of today's date.
+        import sqlite3, json
+        db = sqlite3.connect(self.config['SQLITE_TEST_PATH'])
+        saved = json.loads(db.execute("SELECT settings FROM events WHERE slug='party'").fetchone()[0])
+        db.close()
+        stamp = saved['layout']['new_year_test']['start']
+        plan = new_year_schedule(saved, datetime.fromtimestamp((stamp+5000)/1000, timezone.utc))
+        self.assertTrue(plan['enabled'])
+        self.assertEqual(plan['text'], 'Test countdown')
+        self.assertEqual(plan['midnight'], stamp+10000)
+        self.assertEqual(plan['end'], stamp+40000)
+        expired = new_year_schedule(saved, datetime.fromtimestamp((stamp+40000)/1000, timezone.utc))
+        self.assertFalse(expired['enabled'])
+        self.assertEqual(self.post(self.client, '/party/layout', revision=1, action='new_year_test').status_code, 409)
+        self.assertEqual(self.client.post('/party/layout', data={'action':'new_year_test'}).status_code, 403)
+        self.assertEqual(self.post(self.app.test_client(), '/party/layout', revision=2, action='new_year_test').status_code, 302)
+        # Real-time test reaches monitor state even while a live show is active.
+        self.post(self.client, '/party/admin/toggle-status')
+        self.assertEqual(self.post(self.client, '/party/layout', revision=2, action='new_year_test').status_code, 302)
+        live = self.client.get('/party/monitor/state').json
+        self.assertFalse(live['online'])
+        self.assertTrue(live['newYear']['enabled'])
+        self.assertLess(live['newYear']['end']-live['serverTime'], 41000)
+        self.assertEqual(self.post(self.client, '/party/layout', revision=3, action='new_year_test_stop').status_code, 302)
+        self.assertFalse(self.client.get('/party/monitor/state').json['newYear']['enabled'])
+
+    def test_new_year_settings_and_schedule(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        from layout import COLORS, new_year_schedule
+        zone = ZoneInfo('Europe/Amsterdam')
+        colors = {key: value[1] for key, value in COLORS.items()}
+        result = self.post(self.client, '/party/layout', revision=1, new_year_enabled='yes',
+                           new_year_start='23:30', new_year_minutes='15', new_year_text='Welkom <iedereen>',
+                           new_year_timezone='Europe/Amsterdam', **colors)
+        self.assertEqual(result.status_code, 302)
+        state = self.client.get('/party/monitor/state').json
+        self.assertTrue(state['newYear']['enabled'])
+        self.assertEqual(state['newYear']['text'], 'Welkom <iedereen>')
+        self.assertNotIn('event-caption">Testevent', self.client.get('/party/monitor').get_data(as_text=True))
+        self.assertIn('serverTime', state)
+        self.post(self.client, '/party/admin/toggle-status')
+        live_state = self.client.get('/party/monitor/state').json
+        self.assertFalse(live_state['online'])
+        self.assertTrue(live_state['newYear']['enabled'])
+        self.assertEqual(live_state['newYear']['text'], 'Welkom <iedereen>')
+        settings = {'layout': {'new_year': dict(enabled=True, start='23:30', minutes=15, timezone='Europe/Amsterdam')}}
+        for date, phase in [('2026-12-31T23:29:59', 'before'), ('2026-12-31T23:30:00', 'countdown'),
+                            ('2027-01-01T00:00:00', 'party'), ('2027-01-01T00:14:59', 'party'),
+                            ('2027-01-01T00:15:00', 'after')]:
+            now = datetime.fromisoformat(date).replace(tzinfo=zone)
+            plan = new_year_schedule(settings, now)
+            stamp = now.timestamp()*1000
+            actual = 'before' if stamp < plan['start'] else 'countdown' if stamp < plan['midnight'] else 'party' if stamp < plan['end'] else 'after'
+            self.assertEqual(actual, phase)
+            self.assertEqual(plan['year'], 2027)
+        self.assertFalse(new_year_schedule({})['enabled'])
+        for data in [dict(new_year_text='x'*161), dict(new_year_start='24:00'), dict(new_year_minutes='0'), dict(new_year_minutes='121'), dict(new_year_timezone='bad/zone')]:
+            self.assertEqual(self.post(self.client, '/party/layout', revision=2, **colors, **data).status_code, 400)
+        self.assertNotIn('new_year_enabled', self.app.test_client().get('/party/layout').get_data(as_text=True))
+
     def test_event_layout_colors_qr_and_settings_preservation(self):
         from layout import COLORS
         from unittest.mock import patch

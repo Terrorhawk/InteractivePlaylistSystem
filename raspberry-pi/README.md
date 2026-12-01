@@ -1,19 +1,25 @@
 # IPS Raspberry Pi monitor image
 
-The image contains no device ID, enrollment token, Wi-Fi password, or SSH password. Use the same clean base image on every Pi. Before cloning/finalizing the image, clear both machine-ID locations (`/etc/machine-id` and `/var/lib/dbus/machine-id`) and remove `/var/lib/ips-monitor/`. On first boot systemd/agent creates a unique machine ID, generates a unique four-word SSH password, and enrolls when the server is reachable. Each device then appears in the global admin **Schermen** tab.
+This image uses Raspberry Pi OS Lite 32-bit and a minimal X11/Openbox session. It does not install a desktop environment or LightDM. The `ips` account autologs in on tty1, `startx` starts Openbox, and Openbox starts Chromium in kiosk mode. X11 screen blanking and Linux console blanking are disabled. Chromium translation prompts and website notifications are blocked, scrollbars are hidden, and the mouse pointer hides after three idle seconds and reappears on movement.
 
 ## Install
 
-Use Raspberry Pi OS Lite. Copy this directory onto the Pi and run `sudo ./install.sh https://your-ips-host.example`. The user is `ips` with sudo rights; the generated password is shown on that device’s admin tile. The admin can rotate it. Kiosk starts when a graphical session/display manager is available.
+Copy this directory to the Pi and run `sudo ./install.sh https://your-ips-host.example`. The installer adds the required Xorg, fbdev, input, Openbox, Chromium, NetworkManager, `raspi-config`, and setup-AP packages. It sets `dtoverlay=vc4-fkms-v3d` in `config.txt` and `consoleblank=0` in `cmdline.txt`. Reboot after installation to apply the boot video configuration and start the tty1 kiosk session.
 
-If no network is available, the agent starts its temporary `IPS-Setup-xxxx` Wi-Fi AP and serves the Wi-Fi form at `http://192.168.4.1:8766`. A not-yet-assigned TV also shows that local setup form. After it joins Wi-Fi or Ethernet and can reach the server, enrollment and screen assignment resume automatically. The device keeps its last monitor URL and browser-cached monitor state while internet is down.
+`raspi-config` is installed for Pi administration. Its W1 option configures a LightDM login session; this image uses X11 directly through `startx` and Openbox, so LightDM is intentionally omitted.
+
+The installer disables the unused Bluetooth and standalone dnsmasq services. It keeps Avahi for hostname discovery and keeps the `dnsmasq` package because the agent uses it during Wi-Fi setup. NetworkManager selects the active wired or wireless connection. Check it with `nmcli device status`; the USB Wi-Fi dongle is active when its interface is `connected` (on the tested Pi it appears as `wlan0` with the USB driver).
+
+The `ips` account has sudo rights. The agent generates its random four-word password on first boot and reports it in the global admin tile. No device ID, enrollment token, Wi-Fi password, or SSH password is stored in the master image. Before cloning/finalizing the master image, log in as `ips` (or root) and run `sudo ./prepare-master-image.sh`; it removes the legacy `pi` account and clears device identity and credentials. On first boot each copy generates a fresh identity and password.
+
+If no network is available, the agent starts its temporary `IPS-Setup-xxxx` Wi-Fi access point and serves the Wi-Fi form at `http://192.168.4.1:8766`. A not-yet-assigned screen also shows the local setup page. After it joins Wi-Fi or Ethernet and can reach the server, enrollment and screen assignment resume. The device keeps its last monitor URL and browser-cached monitor state while internet is down.
 
 ## Remote management
 
-Tiles report hostname, board model, serial, MAC, IP, active network, OS, architecture, monitor version, pending OS updates, and last heartbeat. Actions are queued until the Pi checks in: change hostname, rotate the `ips` password, update OS and reboot, update monitor agent, or reboot. OS upgrades run `apt-get full-upgrade` and reboot only after success.
+Tiles report hostname, board model, serial, MAC, IP, active network, OS, architecture, installed IPS monitor version, pending OS updates, and last heartbeat. The installed monitor version is compared with the IPS server release. Admin actions can change the hostname, rotate the `ips` password, update the OS and reboot, update the monitor agent, or reboot. OS upgrades reboot only after a successful upgrade.
 
 ## Raspberry Pi compatibility
 
-Pi 2 is the practical minimum target with 32-bit Raspberry Pi OS; Chromium performance may be limited. Pi 3 and Pi 4 are recommended. The agent itself is light, but Pi 1 is not a supported complete screen: current OS/browser availability, memory and graphics performance make a reliable modern kiosk unlikely without an old, unsupported OS. Pi Zero W/2W may work with 32-bit OS; not validated.
+Pi 2 is the practical minimum target with 32-bit Raspberry Pi OS; Chromium performance may be limited. Pi 3 and Pi 4 are recommended. The agent itself is light, but Pi 1 is not a supported complete screen: current OS/browser availability, memory, and graphics performance make a reliable modern kiosk unlikely without an old, unsupported OS. Pi Zero W/2W may work with 32-bit OS; not validated.
 
-A remote monitor software update downloads the agent files served by the deployed IPS version. Updating the IPS server release is what makes a newer agent available.
+A remote monitor software update downloads the agent, setup page, and current `install.sh` from the IPS server release, then runs the installer as a separate systemd task so its own agent restart cannot interrupt the update. That reapplies the Openbox, Chromium kiosk, package, auto-login, and display settings as well as updating the agent. The server software endpoint must allowlist `install.sh`; a release version change makes the admin tile offer the update.

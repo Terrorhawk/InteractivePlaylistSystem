@@ -13,16 +13,28 @@ fieldset { margin: 24px 0; border: 1px solid var(--ips-border); border-radius: 1
 legend { padding: 0 8px; font-weight: 700; }
 .colors { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 20px; }
 label { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-input[type=color] { width: 64px; height: 44px; padding: 3px; border: 1px solid var(--ips-input_border); background: var(--ips-background); }
+fieldset p { color:var(--ips-muted); } input:not([type=hidden]):not([type=checkbox]):not([type=color]) { max-width:55%; padding:10px; background:var(--ips-background); color:var(--ips-text); border:1px solid var(--ips-input_border); border-radius:8px; font:inherit; } label+label{margin-top:16px} input[type=color] { width: 64px; height: 44px; padding: 3px; border: 1px solid var(--ips-input_border); background: var(--ips-background); }
 button { padding: 14px 20px; border: 0; border-radius: 10px; background: var(--ips-accent); color: var(--ips-button_text); font: 700 16px system-ui; }
 </style></head>
 <body><main>
 <a href="/{{ event.slug }}/music">← {{ t('Playerbediening') }}</a>
 <h1>{{ t('Layoutinstellingen') }} · {{ event.name }}</h1>
+{% if request.args.get('test') == 'started' %}<p role="status">{{ t('Test gestart: 10 seconden countdown en 30 seconden vuurwerk op alle monitors van dit event.') }}</p>{% elif request.args.get('test') == 'stopped' %}<p role="status">{{ t('Monitortest gestopt.') }}</p>{% endif %}
 <form method="post">
 <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="revision" value="{{ event.revision }}">
 <fieldset><legend>{{ t('Monitor') }}</legend>
 <label>{{ t('Toon bezoekers-QR op de monitor') }}<input type="checkbox" name="monitor_qr" value="yes" {% if monitor_qr %}checked{% endif %}></label>
+</fieldset>
+<fieldset><legend>{{ t('Nieuwjaar op de monitor') }}</legend>
+<label>{{ t('Jaarlijkse nieuwjaarsweergave inschakelen') }}<input type="checkbox" name="new_year_enabled" value="yes" {% if new_year.enabled %}checked{% endif %}></label>
+<p>{{ t('Op 31 december verschijnt de countdown. Na middernacht volgen HAPPY NEW YEAR en vuurwerk, daarna keert de normale monitor automatisch terug. De muziek blijft doorspelen.') }}</p>
+<label>{{ t('Tekst boven de countdown') }}<input name="new_year_text" maxlength="160" value="{{ new_year.text }}" placeholder="{{ t('Samen aftellen naar') }}"></label>
+<p>{{ t('Leeg laten voor de standaardtekst. Het jaartal wordt automatisch toegevoegd.') }}</p>
+<label>{{ t('Starttijd op 31 december') }}<input type="time" name="new_year_start" value="{{ new_year.start }}" required></label>
+<label>{{ t('Duur nieuwjaarswens (minuten)') }}<input type="number" name="new_year_minutes" min="1" max="120" value="{{ new_year.minutes }}" required></label>
+<label>{{ t('Tijdzone') }}<input name="new_year_timezone" value="{{ new_year.timezone }}" placeholder="Europe/Amsterdam" required></label>
+<p>{{ t('Test op alle monitors van dit event: 10 seconden countdown en 30 seconden vuurwerk, ook tijdens een liveshow. De test werkt ook als de jaarlijkse weergave uitstaat. Overige wijzigingen eerst opslaan.') }}</p>
+<div style="display:flex;flex-wrap:wrap;gap:12px"><button name="action" value="new_year_test" formnovalidate>{{ t('Test op monitors') }}</button><button name="action" value="new_year_test_stop" formnovalidate>{{ t('Test stoppen') }}</button></div>
 </fieldset>
 <fieldset><legend>{{ t('Kleuren') }}</legend><div class="colors">
 {% for key, spec in color_settings.items() %}

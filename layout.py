@@ -34,3 +34,30 @@ def event_layout(settings):
         value = saved.get(key, default)
         colors[key] = value if isinstance(value, str) and re.fullmatch(r'#[0-9a-fA-F]{6}', value) else default
     return colors, bool(saved.get('monitor_qr', True))
+
+
+def new_year_settings(settings):
+    saved = settings.get('layout', {}).get('new_year', {})
+    return dict(enabled=bool(saved.get('enabled', False)), start=saved.get('start', '23:30'), text=saved.get('text', ''),
+                minutes=saved.get('minutes', 15), timezone=saved.get('timezone', 'Europe/Amsterdam'))
+
+
+def new_year_schedule(settings, now=None):
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+    config = new_year_settings(settings)
+    zone = ZoneInfo(config['timezone'])
+    now = now or datetime.now(zone)
+    test = settings.get('layout', {}).get('new_year_test', {})
+    if test and test.get('start', 0) <= now.timestamp()*1000 < test.get('end', 0):
+        return dict(test)
+    local = now.astimezone(zone)
+    # During January 1 use this midnight, so the celebration remains active.
+    year = local.year if local.month == 1 and local.day == 1 else local.year + 1
+    midnight = datetime(year, 1, 1, tzinfo=zone)
+    hour, minute = map(int, config['start'].split(':'))
+    start = (midnight - timedelta(days=1)).replace(hour=hour, minute=minute)
+    end = midnight + timedelta(minutes=config['minutes'])
+    return dict(enabled=config['enabled'], start=start.timestamp()*1000,
+                midnight=midnight.timestamp()*1000, end=end.timestamp()*1000,
+                year=year, timezone=config['timezone'], text=config['text'])

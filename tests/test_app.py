@@ -73,6 +73,19 @@ class ManagementTests(unittest.TestCase):
         self.assertEqual(tile.status_code, 200)
         self.assertIn(b'Venue display', tile.data)
 
+    def test_monitor_software_bundle(self):
+        from release_info import VERSION
+        self.assertEqual(self.client.get('/api/monitor/v1/software/version').json['version'], VERSION)
+        for name in ['agent.py', 'launcher.py', 'setup.html', 'install.sh', 'update.sh']:
+            response = self.client.get('/api/monitor/v1/software/'+name)
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(response.data)
+            if name.endswith('.sh'):
+                self.assertNotIn(b'\r\n', response.data)
+            response.close()
+        for name in ['app.py', '.env', 'ips-pi.zip']:
+            self.assertEqual(self.client.get('/api/monitor/v1/software/'+name).status_code, 404)
+
     def test_reserved_slug(self):
         self.assertEqual(self.event('api').status_code, 400)
 

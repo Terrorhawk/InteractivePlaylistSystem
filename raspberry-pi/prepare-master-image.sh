@@ -1,6 +1,13 @@
 #!/bin/bash
 # Run only when preparing the reusable master image, before shutdown and imaging.
 set -euo pipefail
+if id -u pi >/dev/null 2>&1; then
+  if [ "${SUDO_USER:-}" = pi ]; then
+    echo 'Run this from the ips account or root, not from an active pi login.' >&2
+    exit 1
+  fi
+  userdel --remove pi
+fi
 rm -rf /var/lib/ips-monitor
 mkdir -p /var/lib/ips-monitor
 chmod 0750 /var/lib/ips-monitor

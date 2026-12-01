@@ -5,20 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ event_name }} · Monitor</title>
 {% include 'theme.html' %}<style>
+  html, body { width: 100%; height: 100%; overflow: hidden; }
   :root { color-scheme: dark; font: 16px/1.4 system-ui, sans-serif; color: var(--ips-text); background: var(--ips-background); }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  body { margin: 0; }
-  .screen { min-height: 100vh; padding: clamp(16px, 3vw, 64px); display: grid;
-    grid-template-columns: minmax(0, .9fr) minmax(0, 1.15fr); grid-template-rows: auto 1fr;
-    gap: clamp(16px, 2.6vw, 48px); }
-  .ips-footer { grid-column: 1/-1; }
+  body { margin: 0; background: radial-gradient(ellipse at 10% 20%, var(--ips-glow_11), transparent 65%), var(--ips-background); }
+  .screen { height: 100vh; height: 100dvh; padding: clamp(12px, 2.5vh, 40px); display: grid;
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.15fr); grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: clamp(12px, 2vh, 32px); }
+  .screen .ips-footer { grid-column: 1/-1; padding: 0 !important; font-size: clamp(10px, 1.5vh, 14px) !important; }
   header { grid-column: 1/-1; display: flex; justify-content: space-between; gap: 1rem;
     padding-bottom: .8em; border-bottom: 1px solid var(--ips-border); font-size: clamp(16px, 1.7vw, 32px); }
   header strong, .kicker, .time { color: var(--ips-accent); }
   .muted, .rank { color: var(--ips-muted); }
   .now { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column;
-    justify-content: center; padding: clamp(20px, 3vw, 58px); border: 1px solid var(--ips-border);
+    justify-content: center; min-height: 0; padding: clamp(16px, 2.7vh, 40px); border: 1px solid var(--ips-border);
     border-radius: 20px; background: linear-gradient(115deg, var(--ips-playing), var(--ips-panel) 75%); }
   .now::before { content: ""; position: absolute; inset: -25%; z-index: -1;
     background: radial-gradient(ellipse at 35% 38%, var(--ips-glow_66), transparent 57%),
@@ -32,29 +33,30 @@
   #artwork::after { content: ""; position: absolute; inset: 0;
     background: linear-gradient(90deg, var(--ips-background_e6), var(--ips-background_80)); }
   .now.has-artwork::before { display: none; }
-  .visitor-vote { display:flex;align-items:center;gap:16px;margin-top:24px; }
-  .visitor-vote img { width:clamp(96px,9vw,170px);height:auto;flex-shrink:0; }
+  .visitor-vote { display:flex;align-items:center;gap:16px;margin-top:clamp(12px,2vh,24px);flex-shrink:0; }
+  .visitor-vote img { width:clamp(80px,15vh,170px);height:auto;flex-shrink:0; }
   .visitor-vote span { color:var(--ips-text);font-size:clamp(16px,1.5vw,28px); }
   .kicker { text-transform: uppercase; letter-spacing: .12em; font-weight: 700; font-size: clamp(12px, 1.15vw, 23px); }
-  h1 { font-size: clamp(30px, 4.5vw, 90px); line-height: 1.07; letter-spacing: -.035em;
-    margin: .2em 0 .6em; overflow-wrap: anywhere; }
-  .time { font-size: clamp(46px, 7vw, 140px); line-height: 1; font-weight: 750; font-variant-numeric: tabular-nums; }
-  progress { width: 100%; height: 9px; accent-color: var(--ips-accent); margin-top: 1.3rem; }
-  .up-next { display: flex; flex-direction: column; min-width: 0; }
-  .list-head { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; }
-  h2 { font-size: clamp(22px, 2.6vw, 54px); margin: 0; }
-  ol { flex: 1; list-style: none; display: grid; grid-auto-rows: 1fr; padding: 0; margin: .6rem 0 0; }
+  h1 { font-size: clamp(24px, min(4vw, 6.5vh), 90px); line-height: 1.07; letter-spacing: -.035em;
+    margin: .2em 0 .4em; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; flex-shrink: 1; min-height: 0; }
+  .time { font-size: clamp(36px, min(6vw, 10vh), 140px); line-height: 1; font-weight: 750; font-variant-numeric: tabular-nums; }
+  progress { width: 100%; height: 9px; accent-color: var(--ips-accent); margin-top: clamp(8px, 1.5vh, 20px); }
+  #timing, .kicker { flex-shrink: 0; }
+  .up-next { min-height: 0; display: flex; flex-direction: column; min-width: 0; }
+  .list-head { flex-shrink: 0; flex-wrap: wrap; display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; }
+  h2 { font-size: clamp(20px, min(2.6vw, 4vh), 54px); margin: 0; }
+  ol { min-height: 0; flex: 1; list-style: none; display: grid; grid-auto-rows: minmax(0, 1fr); padding: 0; margin: .6rem 0 0; }
   li { display: grid; grid-template-columns: 2ch minmax(0, 1fr) auto auto; align-items: center;
-    gap: clamp(8px, 1.3vw, 28px); padding: .65rem 0; border-bottom: 1px solid var(--ips-border); }
+    min-height: 0; gap: clamp(8px, 1.3vw, 28px); padding: clamp(4px, 1vh, 12px) 0; border-bottom: 1px solid var(--ips-border); }
   li:last-child { border: 0; }
-  .song { overflow-wrap: anywhere; font-size: clamp(16px, 2vw, 42px);
+  .song { overflow-wrap: anywhere; font-size: clamp(16px, min(2vw, 3.8vh), 42px);
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .duration, .score { text-align: right; font-variant-numeric: tabular-nums; font-size: clamp(16px, 2vw, 40px); font-weight: 700; }
   .unit { display: block; color: var(--ips-muted); font-size: clamp(11px, 1vw, 20px); font-weight: 400; }
   .empty { margin-top: 1rem; }
   #message { min-height: 100vh; display: grid; place-items: center; text-align: center;
     padding: 24px; background: var(--ips-offline); font-size: clamp(20px, 3vw, 48px); }
-  @media (max-width: 650px) { .screen { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr; } }
+  @media (max-width: 650px) and (orientation: portrait) { .screen { height: auto; min-height: 100dvh; grid-template-columns: 1fr; grid-template-rows: auto auto minmax(300px, 1fr) auto; } .now { min-height: 400px; } }
 </style>
 </head>
 <body>
@@ -78,6 +80,7 @@
     <p id="empty" class="empty muted" hidden>{{ t('Er staan nog geen nummers klaar.') }}</p>
   </section>
 {% include 'footer.html' %}</main>
+{% include 'new_year.html' %}
 <script>
 const endpoint = {{ url_for('state', slug=slug, monitor=True)|tojson }};
 const byId = id => document.getElementById(id);
@@ -143,6 +146,8 @@ function cell(className, text, label) {
 }
 
 function render() {
+  const clockNow = state?.serverTime ? state.serverTime + (performance.now() - received) : Date.now();
+  celebration(state?.newYear, clockNow);
   if (!state || state.offline) return;
   if (state.layout) {
     for (const [key,value] of Object.entries(state.layout)) {
@@ -194,6 +199,7 @@ try {
   const cached = localStorage.getItem('ips-monitor-state');
   if (cached) {
     state = JSON.parse(cached);
+    delete state.serverTime;
     received = performance.now();
     byId('screen').hidden = Boolean(state.offline);
     byId('message').hidden = !state.offline;

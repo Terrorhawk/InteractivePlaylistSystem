@@ -34,3 +34,15 @@ Update 0.2.2: geen publieke eventlijst; muziektemplate en primaire stylesheet ov
 0.2.14-alpha1: playlistinformatie met ingeladen aantal nummers, totale duur en YouTube Music-link. Beheerresponse bevat uitsluitend samenvattingen; polling blijft compact. Alle 62 tests geslaagd. Browsercontrole bevestigt openen/sluiten en mobiele weergave zonder horizontale overflow.
 
 0.2.15-alpha1: globale Schermen-tab en Raspberry Pi-agent/master-imagebestanden opgenomen. Docker-buildcontext gecorrigeerd zodat raspberry-pi wordt meegenomen. Alle 63 tests geslaagd, inclusief registratie, authenticatie en eventtoewijzing van schermen. Python-syntax van alle pakketbestanden gecontroleerd voor 3.12. Docker-build en echte Pi-hardware niet beschikbaar in deze omgeving.
+
+Klaargezet voor volgende build: monitorhoogte begrensd tot viewport, aparte footer-rij, tekst en QR schalen met schermhoogte, lange titels maximaal drie regels. Subtiele achtergrondgloed in eventkleuren. Browsercontrole met lange titel, vier aanvragen en QR: 1280x720 en 1920x1080 zonder horizontale of verticale overflow. Geen versieophoging of build gemaakt.
+
+Klaargezet voor volgende build: vernieuwde schermkaarten met Pi-modelbadge, leesbare kerngegevens, uitklapbare technische details en compacte beheeracties. Laatst gezien toont relatieve tijd en lokale datum/tijd. NL/EN vertaald. Alle 63 tests geslaagd; browsercontrole van kaart en mobiele beheeracties zonder horizontale overflow. Geen nieuwe build gemaakt.
+
+Klaargezet voor volgende build: jaarlijkse nieuwjaarscountdown per event met starttijd, tijdzone en duur (1–120 minuten), standaard uitgeschakeld. Monitor gebruikt serverklok en toont na middernacht HAPPY NEW YEAR met canvasvuurwerk. Grensmomenten, invoercontrole en autorisatie getest; browsercontrole countdown en vuurwerk op 1280x720. Monitor-JavaScript gecontroleerd met node --check. Geen build of versieophoging gemaakt.
+
+Nieuwjaaraanvulling: countdowntekst instelbaar per event (maximaal 160 tekens, leeg is vertaalde standaardtekst), jaartal automatisch toegevoegd. Eventnaam verwijderd uit countdown en nieuwjaarswens. Tekst via textContent weergegeven.
+
+Klaargezet: testknop in layoutbeheer voor alle monitors van het event (10 seconden countdown, 30 seconden nieuwjaarswens) en stopknop. Teststatus duurzaam in eventinstellingen, automatisch verlopen en beschermd met autorisatie, CSRF en revisiecontrole. Geen build gemaakt.
+
+0.2.16-alpha1: gezamenlijke release van monitorindeling, schermkaarten, instelbare nieuwjaarsweergave en monitortest, plus de actuele Pi Openbox/X11-installatie en software-updateprocedure uit de gedeelde werkmap. Alle 66 tests geslaagd; paginascripts met node --check en Pi-shellscripts met bash -n gecontroleerd. Shellbestanden hebben LF-regelafbrekingen; Pi-versiebestand volgt de serverrelease. Docker-build en echte Pi-hardware niet lokaal gevalideerd.

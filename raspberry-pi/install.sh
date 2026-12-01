@@ -1,31 +1,70 @@
 #!/bin/bash
 set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "$0")" && pwd)"
 SERVER_URL="${1:?Usage: sudo ./install.sh https://ips-host.example}"
 SERVER_URL="${SERVER_URL%/}"
-if [[ "$SERVER_URL" != https://* && "$SERVER_URL" != http://* ]]; then echo 'Use a full http(s) URL'; exit 2; fi
+if [[ "$SERVER_URL" != https://* && "$SERVER_URL" != http://* ]]; then
+  echo 'Use a full http(s) URL' >&2
+  exit 2
+fi
+
 apt-get update
-apt-get install -y python3 network-manager dnsmasq chromium-browser lightdm xserver-xorg xinit || apt-get install -y python3 network-manager dnsmasq chromium lightdm xserver-xorg xinit
+apt-get install -y --no-install-recommends \
+  chromium dnsmasq network-manager openbox python3 raspi-config unclutter-xfixes \
+  x11-xserver-utils xinit xserver-xorg xserver-xorg-input-libinput \
+  xserver-xorg-video-fbdev
+
+# The working Pi 2 setup uses FKMS with X11/fbdev. Keep all other boot options intact.
+BOOT_CONFIG=/boot/firmware/config.txt
+[[ -f "$BOOT_CONFIG" ]] || BOOT_CONFIG=/boot/config.txt
+if grep -q '^dtoverlay=vc4-kms-v3d$' "$BOOT_CONFIG"; then
+  sed -i 's/^dtoverlay=vc4-kms-v3d$/dtoverlay=vc4-fkms-v3d/' "$BOOT_CONFIG"
+elif ! grep -q '^dtoverlay=vc4-fkms-v3d$' "$BOOT_CONFIG"; then
+  if grep -q '^\[all\]$' "$BOOT_CONFIG"; then
+    sed -i '/^\[all\]$/a dtoverlay=vc4-fkms-v3d' "$BOOT_CONFIG"
+  else
+    printf '\ndtoverlay=vc4-fkms-v3d\n' >>"$BOOT_CONFIG"
+  fi
+fi
+
+# Keep boot text visible indefinitely too; X11 blanking is disabled in Openbox autostart.
+CMDLINE=/boot/firmware/cmdline.txt
+[[ -f "$CMDLINE" ]] || CMDLINE=/boot/cmdline.txt
+if grep -q 'consoleblank=' "$CMDLINE"; then
+  sed -i 's/consoleblank=[^ ]*/consoleblank=0/' "$CMDLINE"
+else
+  sed -i '1 s/$/ consoleblank=0/' "$CMDLINE"
+fi
+
 systemctl enable --now NetworkManager
 install -d -m 0750 /opt/ips-monitor /etc/ips-monitor /var/lib/ips-monitor
 if ! id ips >/dev/null 2>&1; then useradd -m -s /bin/bash -G sudo ips; fi
-install -d -o ips -g ips /home/ips/.config
-install -d /etc/lightdm/lightdm.conf.d
-cat >/etc/lightdm/lightdm.conf.d/50-ips-kiosk.conf <<'EOF'
-[Seat:*]
-autologin-user=ips
-autologin-user-timeout=0
+usermod -aG sudo ips
+install -d -o ips -g ips -m 0750 /home/ips/.config/openbox
+
+install -m 0755 "$SCRIPT_DIR/agent.py" "$SCRIPT_DIR/launcher.py" /opt/ips-monitor/
+install -m 0644 "$SCRIPT_DIR/setup.html" /opt/ips-monitor/setup.html
+install -m 0644 "$SCRIPT_DIR/VERSION" /opt/ips-monitor/VERSION
+install -d -m 0755 /etc/chromium/policies/managed
+cat >/etc/chromium/policies/managed/ips-kiosk.json <<'EOF'
+{
+  "TranslateEnabled": false,
+  "DefaultNotificationsSetting": 2
+}
 EOF
-install -m 0755 agent.py launcher.py /opt/ips-monitor/
-install -m 0644 setup.html /opt/ips-monitor/setup.html
-cat >/usr/local/bin/ips-chromium <<'EOF'
-#!/bin/sh
-if command -v chromium-browser >/dev/null 2>&1; then exec chromium-browser "$@"; fi
-exec chromium "$@"
-EOF
-chmod 0755 /usr/local/bin/ips-chromium
+
 cat >/etc/ips-monitor/config <<EOF
 SERVER_URL=$SERVER_URL
 EOF
+chmod 0600 /etc/ips-monitor/config
+
+cat >/usr/local/bin/ips-chromium <<'EOF'
+#!/bin/sh
+exec chromium "$@"
+EOF
+chmod 0755 /usr/local/bin/ips-chromium
+
 cat >/etc/systemd/system/ips-monitor-agent.service <<'EOF'
 [Unit]
 Description=IPS Raspberry Pi monitor enrollment and Wi-Fi setup
@@ -40,6 +79,7 @@ RestartSec=5
 [Install]
 WantedBy=multi-user.target
 EOF
+
 cat >/etc/systemd/system/ips-monitor-launcher.service <<'EOF'
 [Unit]
 Description=IPS local monitor URL launcher
@@ -47,24 +87,78 @@ After=network.target
 [Service]
 ExecStart=/usr/bin/python3 /opt/ips-monitor/launcher.py
 Restart=always
+RestartSec=3
 [Install]
 WantedBy=multi-user.target
 EOF
-cat >/etc/systemd/system/ips-monitor-kiosk.service <<'EOF'
-[Unit]
-Description=IPS event monitor kiosk
-After=graphical.target ips-monitor-launcher.service
-[Service]
-User=ips
-Environment=DISPLAY=:0
-ExecStart=/usr/local/bin/ips-chromium --kiosk --noerrdialogs --disable-infobars --no-first-run http://127.0.0.1:8765/
-Restart=always
-RestartSec=5
-[Install]
-WantedBy=graphical.target
+
+# X11 is started directly with startx; raspi-config W1 is a LightDM session selector.
+# No desktop environment or display manager is needed for this Openbox-only kiosk.
+cat >/home/ips/.xinitrc <<'EOF'
+#!/bin/sh
+exec /usr/bin/openbox-session
 EOF
+cat >/home/ips/.bash_profile <<'EOF'
+if [ -t 0 ] && [ -z "${DISPLAY:-}" ] && [ "$(tty)" = /dev/tty1 ]; then
+  exec startx
+fi
+EOF
+
+cat >/home/ips/.config/openbox/autostart <<'EOF'
+xset s off
+xset s noblank
+xset -dpms
+xsetroot -solid '#10151d'
+unclutter --timeout 3 --jitter 3 --fork
+(
+  sleep 2
+  while true; do
+    /usr/local/bin/ips-chromium --kiosk --hide-scrollbars --noerrdialogs --disable-infobars --no-first-run \
+      --disable-translate --disable-notifications --disable-session-crashed-bubble \
+      --disable-dev-shm-usage --disable-gpu --disable-gpu-compositing --disable-gpu-rasterization \
+      --remote-debugging-port=9222 --remote-debugging-address=127.0.0.1 \
+      http://127.0.0.1:8765/ >>/home/ips/kiosk.log 2>&1
+    rc=$?
+    echo "Chromium exited with status $rc; restarting in 3 seconds" >>/home/ips/kiosk.log
+    sleep 3
+  done
+) &
+EOF
+
+chown -R ips:ips /home/ips/.config /home/ips/.xinitrc /home/ips/.bash_profile
+chmod 0755 /home/ips/.xinitrc /home/ips/.bash_profile /home/ips/.config/openbox/autostart
+
+# Console auto-login starts the user's .bash_profile, which starts X11/Openbox on tty1.
+install -d /etc/systemd/system/getty@tty1.service.d
+cat >/etc/systemd/system/getty@tty1.service.d/override.conf <<'EOF'
+[Service]
+ExecStart=
+ExecStart=-/sbin/agetty --autologin ips --noreset --noclear %I linux
+EOF
+
+# Remove the display manager used during earlier kiosk experiments and its greeter.
+systemctl disable --now lightdm.service 2>/dev/null || true
+apt-get purge -y lightdm lightdm-gtk-greeter
+systemctl disable --now ips-monitor-kiosk.service 2>/dev/null || true
+rm -f /etc/systemd/system/ips-monitor-kiosk.service \
+  /usr/local/bin/ips-kiosk-session /usr/share/xsessions/ips-kiosk.desktop \
+  /etc/lightdm/lightdm.conf.d/50-ips-kiosk.conf
+rm -rf /etc/lightdm /var/lib/lightdm-data
+
+# Debloat services that are not used by a single-screen kiosk. Keep Avahi for hostname.local.
+systemctl disable --now bluetooth.service 2>/dev/null || true
+systemctl disable --now dnsmasq.service 2>/dev/null || true
+
+apt-mark manual chromium dnsmasq network-manager openbox python3 raspi-config unclutter-xfixes \
+  x11-xserver-utils xinit xserver-xorg xserver-xorg-input-libinput \
+  xserver-xorg-video-fbdev
+apt-get autoremove --purge -y
+
 systemctl daemon-reload
 systemctl enable --now ips-monitor-agent.service ips-monitor-launcher.service
-systemctl enable ips-monitor-kiosk.service
-echo 'Reboot to start the monitor kiosk.'
+systemctl restart ips-monitor-agent.service ips-monitor-launcher.service
+systemctl set-default multi-user.target
+systemctl enable getty@tty1.service
+systemctl restart getty@tty1.service
 
+echo 'Openbox/X11 kiosk is configured for tty1 auto-login; reboot to apply boot video settings.'
