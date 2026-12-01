@@ -12,6 +12,34 @@ IPS is a self-hosted jukebox for events. Guests request and vote for tracks from
    docker compose up -d --build
    ```
 
+## URLs and tasks
+
+Use your site's base URL, for example `https://jukebox.example.com`, followed by the paths below. Replace `summer-party` with your event slug.
+
+| Task | Path | Access |
+| --- | --- | --- |
+| Open the site's default event | `/` | Visitors; configure the default in site settings |
+| Request songs and vote | `/summer-party/` | Visitors |
+| Sign in for event management | `/summer-party/login` | Assigned event, site or global administrator |
+| Control playback, manage fallback playlists and pair a player | `/summer-party/music` | Event management |
+| Create an event / open existing event management | `/summer-party/admin` | Site/global administrator to create; existing events redirect to playback controls |
+| Change event rules and offline message | `/summer-party/settings` | Event management |
+| Change colors, monitor QR and New Year settings; test on monitors | `/summer-party/layout` | Event management |
+| Show the TV/monitor view | `/summer-party/monitor` | Public display |
+| Choose the site's default event | `/site/settings` | Site/global administrator |
+| Sign in for site management | `/site/login` | Site/global administrator |
+| Check server health and installed version | `/health` | Public status endpoint on a configured hostname |
+
+**Global administration uses the exact URL configured in `IPS_ADMIN_URL`.** For example, with `IPS_ADMIN_URL=https://admin.example.com/manage`:
+
+| Task | URL |
+| --- | --- |
+| Manage sites, events, users and access rights | `https://admin.example.com/manage` |
+| Sign in as global administrator | `https://admin.example.com/manage/login` |
+| Assign and manage Raspberry Pi displays | `https://admin.example.com/manage?tab=screens` |
+
+Both the hostname (including any port) and the configured administration path must match. `/manage` on another hostname can return 404. If you choose a different administration path, replace `/manage` in these examples.
+
 ## Set up your first event
 
 1. **Create a site.** Sign in at `IPS_ADMIN_URL` with the global administrator account from your `.env`. In **Sites**, choose a site name and add the hostname people will use to reach it. For a local test, enter `localhost`. For a hosted setup, enter a hostname such as `jukebox.example.com` without a scheme, port or path. A site can host multiple events.
@@ -43,3 +71,4 @@ Enable **New Year on the monitor** in Layout settings for an annual December 31 
 - **Portainer:** Build the local image with `docker build -t ips-multisite:0.2.17-alpha2 .`. Use `portainer-stack.yaml` for bundled MariaDB or `portainer-external-db.yaml` for an existing database. Set the corresponding environment variables in the stack.
 
 This is an alpha release intended for testing.
+
