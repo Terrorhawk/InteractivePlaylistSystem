@@ -34,6 +34,6 @@ Open **Layout settings** from the event administration block to change the event
 ## Other installation options
 
 - **Existing MariaDB:** Create a dedicated database and user. Copy `.env.external-db.example` to `.env`, set the database connection values, and run `docker compose -f compose.external-db.yaml up -d --build`.
-- **Portainer:** Build the local image with `docker build -t ips-multisite:0.2.13-alpha1 .`. Use `portainer-stack.yaml` for bundled MariaDB or `portainer-external-db.yaml` for an existing database. Set the corresponding environment variables in the stack.
+- **Portainer:** Build the local image with `docker build -t ips-multisite:0.2.14-alpha1 .`. Use `portainer-stack.yaml` for bundled MariaDB or `portainer-external-db.yaml` for an existing database. Set the corresponding environment variables in the stack.
 
 This is an alpha release intended for testing.

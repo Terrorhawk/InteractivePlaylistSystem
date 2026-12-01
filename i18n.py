@@ -249,3 +249,5 @@ ENGLISH = {
 
 def translate(text, language):
     return ENGLISH.get(text, text) if language == "en" else text
+
+ENGLISH.update({"Playlistinformatie": "Playlist information", "Ingeladen nummers": "Loaded tracks", "Totale speelduur": "Total duration", "Open playlist in YouTube Music": "Open playlist in YouTube Music"})

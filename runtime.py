@@ -503,7 +503,15 @@ def install_runtime(app, connect, execute, query, allowed, page):
 
     def old_playlists(slug):
         admin_required()
-        return jsonify(playlists=[dict(code=p['id'],name=p['name']) for p in bridge.ns['playlists']],
+        from urllib.parse import urlencode
+        summaries = [
+            dict(code=playlist['id'], name=playlist['name'],
+                 track_count=len(playlist['tracks']),
+                 duration=sum(track.get('duration', 0) for track in playlist['tracks']),
+                 url='https://music.youtube.com/playlist?'+urlencode({'list': playlist['id']}))
+            for playlist in bridge.ns['playlists']
+        ]
+        return jsonify(playlists=summaries,
                        total_songs=len(bridge.ns['fallback_tracks']),total_duration=sum(t.get('duration',0) for t in bridge.ns['fallback_tracks']))
 
     # Registration is deferred until all target view functions are defined.

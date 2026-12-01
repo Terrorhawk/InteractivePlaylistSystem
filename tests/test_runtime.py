@@ -68,7 +68,11 @@ class RuntimeTests(unittest.TestCase):
             self.assertTrue(all('artwork' not in track for track in response.json['fallback']))
             self.assertLess(len(response.data), 5000)
         management = self.client.get('/party/admin/get-playlists').json
-        self.assertEqual(management['playlists'], [dict(code='PLlarge', name='Large fallback')])
+        self.assertEqual(management['playlists'], [dict(code='PLlarge', name='Large fallback',
+                         track_count=500, duration=90000,
+                         url='https://music.youtube.com/playlist?list=PLlarge')])
+        self.assertNotIn('tracks', management['playlists'][0])
+        self.assertEqual(self.app.test_client().get('/party/admin/get-playlists').status_code, 403)
         self.assertEqual(management['total_songs'], 500)
 
     def test_event_layout_colors_qr_and_settings_preservation(self):
