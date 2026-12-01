@@ -28,3 +28,5 @@ Update 0.2.2: geen publieke eventlijst; muziektemplate en primaire stylesheet ov
 0.2.12-alpha1: grootste beschikbare thumbnail geselecteerd, monitor vraagt grotere Google/YouTube-afbeelding op met oorspronkelijke afbeelding als browserfallback. Bestaande opgeslagen afbeeldingen worden bij monitorweergave opgewaardeerd. Pc-specifieke manual-pairroute en QR-kopieerknop uit 0.2.11 verwijderd.
 
 0.2.12 layoutaanvulling: 61 tests inclusief eventkleuren, QR-doel en uitschakelen, revisieconflicten, ongeldige kleuren en eventisolatie. Browsercontrole op 390px bevestigt geen horizontale overflow; monitor met QR past op 1366x768. Paginascripts gecontroleerd in NL en EN.
+
+0.2.13-alpha1: volledige fallbackplaylists verwijderd uit de periodieke statusresponse. De voorvertoning bevat alleen ID, titel en duur. Regressietest met 500 nummers controleert beide statusroutes en apart fallbackbeheer. In deze test daalt de overeenkomstige oude JSON-response van 65.607 naar 424 bytes bij een lege wachtrij.

@@ -48,6 +48,29 @@ class RuntimeTests(unittest.TestCase):
     def add(self, video=A, client=None):
         return self.post(client or self.client, '/party/add', video=video)
 
+    def test_admin_poll_excludes_full_fallback_playlists(self):
+        class LargePlaylist(Music):
+            def get_playlist(self, *args, **kwargs):
+                return dict(title='Large fallback', tracks=[
+                    dict(videoId=f'{i:011d}', title=f'Fallback track {i}', duration_seconds=180,
+                         thumbnails=[dict(url=ARTWORK)])
+                    for i in range(500)])
+
+        self.app.config['MUSIC_FACTORY'] = LargePlaylist
+        self.post(self.client, '/party/fallback', playlist='PLlarge', action='add')
+        for endpoint in ['/party/state', '/party/api/modern']:
+            response = self.client.get(endpoint)
+            self.assertEqual(response.status_code, 200)
+            self.assertNotIn('playlists', response.json)
+            self.assertEqual(response.json['fallbackCount'], 500)
+            self.assertEqual(response.json['fallbackDuration'], 90000)
+            self.assertEqual(len(response.json['fallback']), 3)
+            self.assertTrue(all('artwork' not in track for track in response.json['fallback']))
+            self.assertLess(len(response.data), 5000)
+        management = self.client.get('/party/admin/get-playlists').json
+        self.assertEqual(management['playlists'], [dict(code='PLlarge', name='Large fallback')])
+        self.assertEqual(management['total_songs'], 500)
+
     def test_event_layout_colors_qr_and_settings_preservation(self):
         from layout import COLORS
         from unittest.mock import patch

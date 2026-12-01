@@ -356,7 +356,8 @@ def install_runtime(app, connect, execute, query, allowed, page):
         ordered_queue = sorted(bridge.ns['queue'], key=lambda item: (-item['votes'], item['timestamp']))
         tracks = bridge.ns['fallback_tracks']
         offset = bridge.ns['fallback_index']
-        preview = [tracks[(offset+i) % len(tracks)] for i in range(min(len(tracks), bridge.ns['settings']['fallback_preview_count']))] if tracks else []
+        upcoming = [tracks[(offset+i) % len(tracks)] for i in range(min(len(tracks), bridge.ns['settings']['fallback_preview_count']))] if tracks else []
+        preview = [dict(id=track['id'], title=track['title'], duration=track.get('duration')) for track in upcoming]
         if monitor:
             current = bridge.ns['current_track'] or {}
             known = snapshot['connected'] and bool(current) and current.get('id') == player.get('videoId')
@@ -381,7 +382,7 @@ def install_runtime(app, connect, execute, query, allowed, page):
         return jsonify(canDownvote=not any(x['owner']==session['visitor'] for x in bridge.ns['queue']), offline=bridge.ns['visitor_offline'], online=bridge.ns['IS_ONLINE'], queue=queue, player=player,
                        connected=snapshot['connected'], current=bridge.ns['current_track'], next=bridge.get('next_pick'), fallback=preview,
                        fallbackActive=not bool(bridge.ranked()), automatic=snapshot['auto'], error=snapshot['error'] if admin else None,
-                       playlists=bridge.ns['playlists'] if admin else [], fallbackCount=len(tracks), fallbackDuration=sum(x.get('duration',0) for x in tracks))
+                       fallbackCount=len(tracks), fallbackDuration=sum(x.get('duration',0) for x in tracks))
 
     def catalogue():
         factory = app.config.get('MUSIC_FACTORY')
