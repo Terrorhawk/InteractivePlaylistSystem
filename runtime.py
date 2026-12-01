@@ -186,6 +186,8 @@ def install_runtime(app, connect, execute, query, allowed, page):
 
     @app.before_request
     def load_event():
+        if request.path.startswith('/api/monitor/v1/'):
+            return
         parts = request.path.strip('/').split('/')
         if not (parts[0] and len(parts) == 1 and request.path.endswith('/') or len(parts) > 1 and (parts[1] in paths or parts[1] == 'api')):
             return

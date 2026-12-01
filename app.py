@@ -38,6 +38,7 @@ SCHEMA = [
     'CREATE TABLE IF NOT EXISTS site_defaults (site_id VARCHAR(36) PRIMARY KEY, event_id VARCHAR(36) NOT NULL, FOREIGN KEY(site_id) REFERENCES sites(id) ON DELETE CASCADE, FOREIGN KEY(event_id) REFERENCES events(id) ON DELETE CASCADE)',
     'CREATE TABLE IF NOT EXISTS event_runtime (event_id VARCHAR(36) PRIMARY KEY, payload LONGTEXT NOT NULL, FOREIGN KEY(event_id) REFERENCES events(id))',
     'CREATE TABLE IF NOT EXISTS memberships (user_id VARCHAR(36) NOT NULL, scope_id VARCHAR(36) NOT NULL, role VARCHAR(10) NOT NULL, PRIMARY KEY(user_id,scope_id,role), FOREIGN KEY(user_id) REFERENCES users(id))',
+    'CREATE TABLE IF NOT EXISTS monitor_devices (id VARCHAR(64) PRIMARY KEY, secret_hash VARCHAR(255) NOT NULL, name VARCHAR(120) NOT NULL, event_id VARCHAR(36), last_seen VARCHAR(32), metadata TEXT NOT NULL DEFAULT "{}", pending_command TEXT, ssh_password VARCHAR(120), FOREIGN KEY(event_id) REFERENCES events(id) ON DELETE SET NULL)',
 ]
 
 
@@ -127,12 +128,16 @@ def create_app(config=None):
         try:
             for sql in SCHEMA:
                 execute(db, sql)
+            columns = {column[0] for column in execute(db, 'SELECT * FROM monitor_devices LIMIT 0').description}
+            for name, definition in (('metadata', "TEXT NOT NULL DEFAULT '{}'"), ('pending_command', 'TEXT'), ('ssh_password', 'VARCHAR(120)')):
+                if name not in columns:
+                    execute(db, 'ALTER TABLE monitor_devices ADD COLUMN '+name+' '+definition)
             versions = execute(db, 'SELECT version FROM schema_version').fetchall()
             if versions and any(row['version'] not in (1, 2, 3) for row in versions):
                 raise ValueError('Niet ondersteunde schemaversie')
             if not versions:
                 execute(db, 'INSERT INTO schema_version VALUES (3)')
-            else:
+            elif any(row['version'] in (1, 2) for row in versions):
                 execute(db, 'UPDATE schema_version SET version=3 WHERE version IN (1,2)')
             if not execute(db, 'SELECT id FROM users WHERE global_admin=1').fetchone():
                 username, password = app.config['ADMIN_USERNAME'], app.config['ADMIN_PASSWORD']
@@ -169,11 +174,12 @@ def create_app(config=None):
         # Proxy headers are deliberately not trusted. Preserve Host in your proxy.
         host = request.host.lower()
         g.site = query('SELECT sites.* FROM sites JOIN site_domains ON sites.id=site_domains.site_id WHERE domain=?', (host.split(':')[0],), one=True)
-        if host != admin_host and not g.site:
+        device_api = request.path.startswith('/api/monitor/v1/')
+        if host != admin_host and not g.site and not device_api:
             abort(404)
-        if request.path.startswith(admin_path) and host != admin_host:
+        if not device_api and (request.path == admin_path or request.path.startswith(admin_path + '/')) and host != admin_host:
             abort(404)
-        if request.method == 'POST' and '/api/ips/v1/' not in request.path and not secrets.compare_digest(request.headers.get('X-CSRF-Token', '') or request.form.get('csrf', ''), session['csrf']):
+        if request.method == 'POST' and '/api/ips/v1/' not in request.path and '/api/monitor/v1/enroll' not in request.path and '/api/monitor/v1/' not in request.path and not secrets.compare_digest(request.headers.get('X-CSRF-Token', '') or request.form.get('csrf', ''), session['csrf']):
             abort(403)
     @app.teardown_request
     def close(error):
@@ -204,6 +210,82 @@ def create_app(config=None):
     def health():
         query('SELECT 1')
         return {'status': 'ok', 'version': VERSION, 'playerSupported': True}
+
+    def device_auth(device_id):
+        from datetime import datetime, timezone
+        device = query('SELECT * FROM monitor_devices WHERE id=?', (device_id,), one=True)
+        supplied = request.headers.get('Authorization', '').removeprefix('Bearer ')
+        if not device or not check_password_hash(device['secret_hash'], supplied):
+            abort(401, 'Ongeldige schermkoppeling.')
+        execute(g.db, 'UPDATE monitor_devices SET last_seen=? WHERE id=?',
+                (datetime.now(timezone.utc).isoformat(timespec='seconds'), device_id))
+        g.db.commit()
+        return device
+
+    @app.post('/api/monitor/v1/enroll')
+    def monitor_enroll():
+        data = request.get_json(silent=True) or {}
+        device_id = data.get('id', '')
+        name = data.get('name', 'Raspberry Pi monitor').strip()[:120]
+        initial_password = data.get('initial_password', '')[:120]
+        if not re.fullmatch(r'[a-f0-9]{32,64}', device_id) or not name:
+            abort(400, 'Ongeldig apparaat-ID of naam.')
+        device = query('SELECT * FROM monitor_devices WHERE id=?', (device_id,), one=True)
+        if device:
+            # Enrollment returns a new credential only for a not-yet-enrolled ID.
+            abort(409, 'Dit apparaat is al gekoppeld.')
+        secret = secrets.token_urlsafe(32)
+        execute(g.db, 'INSERT INTO monitor_devices(id,secret_hash,name,event_id,last_seen,metadata,pending_command,ssh_password) VALUES (?,?,?,NULL,NULL,?,?,?)',
+                (device_id, generate_password_hash(secret), name, json.dumps({}), None, initial_password or None))
+        g.db.commit()
+        return jsonify(id=device_id, secret=secret, command=None), 201
+
+    @app.post('/api/monitor/v1/<device_id>/heartbeat')
+    def monitor_heartbeat(device_id):
+        device = device_auth(device_id)
+        data = request.get_json(silent=True) or {}
+        metadata = {k: str(data.get(k, ''))[:300] for k in ('hostname','model','serial','mac','ip','network','interface','os','os_version','monitor_version','arch','ram','updates')}
+        execute(g.db, 'UPDATE monitor_devices SET metadata=? WHERE id=?', (json.dumps(metadata), device_id))
+        command = json.loads(device['pending_command']) if device['pending_command'] else None
+        g.db.commit()
+        return jsonify(command=command)
+
+    @app.post('/api/monitor/v1/<device_id>/command-result')
+    def monitor_command_result(device_id):
+        device = device_auth(device_id)
+        data = request.get_json(silent=True) or {}
+        execute(g.db, 'UPDATE monitor_devices SET pending_command=NULL WHERE id=?', (device_id,))
+        g.db.commit()
+        return jsonify(ok=True)
+
+    @app.get('/api/monitor/v1/<device_id>/config')
+    def monitor_config(device_id):
+        device = device_auth(device_id)
+        event = query('SELECT e.slug,e.site_id FROM events e WHERE e.id=?',
+                      (device['event_id'] or '',), one=True)
+        # Use the first registered host, supporting sites with multiple domains.
+        if event:
+            domain = query('SELECT domain FROM site_domains WHERE site_id=? ORDER BY domain LIMIT 1',
+                           (event['site_id'],), one=True)
+            slug = event['slug']
+            host = domain['domain'] if domain else ''
+        else:
+            slug, host = '', ''
+        return jsonify(event={'url': ('https://' if app.config['SESSION_COOKIE_SECURE'] else 'http://') + host + '/' + slug + '/monitor'} if host else None)
+
+    @app.post('/api/monitor/v1/<device_id>/unenroll')
+    def monitor_unenroll(device_id):
+        device_auth(device_id)
+        execute(g.db, 'DELETE FROM monitor_devices WHERE id=?', (device_id,))
+        g.db.commit()
+        return '', 204
+
+    @app.get('/api/monitor/v1/software/<filename>')
+    def monitor_software(filename):
+        from flask import send_from_directory
+        if filename not in ('agent.py', 'launcher.py', 'setup.html', 'update.sh'):
+            abort(404)
+        return send_from_directory(os.path.join(os.path.dirname(__file__), 'raspberry-pi'), filename, conditional=True)
 
     @app.get('/release-update')
     def release_update():
@@ -263,10 +345,38 @@ def create_app(config=None):
                     abort(400, 'Ongeldige toewijzing.')
                 if not query('SELECT user_id FROM memberships WHERE user_id=? AND scope_id=? AND role=?', (user, scope, role), one=True):
                     execute(g.db, 'INSERT INTO memberships VALUES (?,?,?)', (user, scope, role))
+            elif action == 'monitor_assign':
+                device_id, event_id = request.form.get('target', ''), request.form.get('event_id', '')
+                if event_id and not query('SELECT id FROM events WHERE id=?', (event_id,), one=True):
+                    abort(400, 'Kies een bestaand event.')
+                if not query('SELECT id FROM monitor_devices WHERE id=?', (device_id,), one=True):
+                    abort(404)
+                execute(g.db, 'UPDATE monitor_devices SET event_id=?,name=? WHERE id=?',
+                        (event_id or None, request.form.get('name', '').strip()[:120] or 'Raspberry Pi monitor', device_id))
+            elif action == 'monitor_command':
+                device_id, command = request.form.get('target',''), request.form.get('command','')
+                if command not in ('os_update','software_update','reboot','hostname','password'):
+                    abort(400, 'Ongeldige opdracht.')
+                payload = {'type': command}
+                if command == 'hostname':
+                    hostname = request.form.get('hostname','').strip().lower()
+                    if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,62}', hostname): abort(400, 'Ongeldige hostname.')
+                    payload['value'] = hostname
+                if command == 'password':
+                    import random
+                    words = ('pizza','auto','doos','weer','fiets','appel','maan','stoel','water','koffie','groen','zon','boek','raam','brood','kat')
+                    password = '-'.join(secrets.choice(words) for _ in range(4))
+                    payload['value'] = password
+                    execute(g.db, 'UPDATE monitor_devices SET ssh_password=? WHERE id=?', (password, device_id))
+                execute(g.db, 'UPDATE monitor_devices SET pending_command=? WHERE id=?', (json.dumps(payload), device_id))
+            elif action == 'monitor_delete':
+                if request.form.get('confirm') != 'yes':
+                    abort(400, 'Bevestig het verwijderen expliciet.')
+                execute(g.db, 'DELETE FROM monitor_devices WHERE id=?', (request.form.get('target', ''),))
             else:
                 abort(400)
             g.db.commit()
-            tab='rights' if action in ('grant','revoke') else 'users' if action.startswith('user') else 'events' if action.startswith('event') else 'sites'
+            tab='screens' if action.startswith('monitor_') else 'rights' if action in ('grant','revoke') else 'users' if action.startswith('user') else 'events' if action.startswith('event') else 'sites'
             return redirect(admin_path+'?tab='+tab)
         sites = [dict(x) for x in query('SELECT * FROM sites ORDER BY name')]
         for site in sites:
@@ -274,6 +384,7 @@ def create_app(config=None):
         return page('Globaal beheer', management=True, sites=sites,
                     users=query('SELECT id,username,global_admin FROM users ORDER BY username'),
                     events=query('SELECT events.*,sites.name AS site_name FROM events JOIN sites ON sites.id=events.site_id ORDER BY sites.name,events.name'),
+                    monitors=[dict(x) | {'metadata': json.loads(x['metadata'] or '{}'), 'pending_command': x['pending_command']} for x in query('SELECT d.*,e.name AS event_name,s.name AS site_name FROM monitor_devices d LEFT JOIN events e ON e.id=d.event_id LEFT JOIN sites s ON s.id=e.site_id ORDER BY d.name')],
                     memberships=query("SELECT m.*,u.username,COALESCE(s.name,e.name) AS scope_name,es.name AS event_site FROM memberships m JOIN users u ON u.id=m.user_id LEFT JOIN sites s ON m.role='site' AND s.id=m.scope_id LEFT JOIN events e ON m.role='event' AND e.id=m.scope_id LEFT JOIN sites es ON es.id=e.site_id"))
     def set_default(site_id, event_id):
         if event_id:

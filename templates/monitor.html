@@ -190,6 +190,17 @@ function render() {
   }));
 }
 
+try {
+  const cached = localStorage.getItem('ips-monitor-state');
+  if (cached) {
+    state = JSON.parse(cached);
+    received = performance.now();
+    byId('screen').hidden = Boolean(state.offline);
+    byId('message').hidden = !state.offline;
+    render();
+  }
+} catch (_) {}
+
 async function poll() {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 8000);
@@ -198,15 +209,17 @@ async function poll() {
     if (!response.ok) throw new Error({{ t('Monitorstatus niet beschikbaar')|tojson }});
     state = await response.json();
     received = performance.now();
+    try { localStorage.setItem('ips-monitor-state', JSON.stringify(state)); } catch (_) {}
     byId('screen').hidden = Boolean(state.offline);
     byId('message').hidden = !state.offline;
     if (state.offline) byId('message').textContent = state.offlineText;
     render();
   } catch (error) {
-    state = null;
-    byId('screen').hidden = true;
-    byId('message').hidden = false;
-    byId('message').textContent = {{ t('Verbinding met de jukebox onderbroken')|tojson }};
+    if (!state) {
+      byId('screen').hidden = true;
+      byId('message').hidden = false;
+      byId('message').textContent = {{ t('Verbinding met de jukebox onderbroken')|tojson }};
+    }
   } finally {
     clearTimeout(timeout);
     setTimeout(poll, 3000);

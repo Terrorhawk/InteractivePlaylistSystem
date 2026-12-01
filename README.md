@@ -27,6 +27,10 @@ A global or site administrator can choose a default event at `/site/settings` on
 - **Add fallback music.** In **Fallback playlists**, add a YouTube Music playlist by URL or ID. IPS uses these tracks when no request is eligible to play. Click **Start queue** when you're ready.
 - **Share the event.** Guests open `/<event-slug>/` to search for tracks, request songs and vote on the queue. Open `/<event-slug>/monitor` on a TV to show the current track, countdown and upcoming music.
 
+## Raspberry Pi displays
+
+Open **Screens** in global management to assign registered Pi displays to an event and manage them remotely. See the [Pi installation and master image instructions](raspberry-pi/README.md). The Pi agent files are included in the Docker image.
+
 ## Event appearance
 
 Open **Layout settings** from the event administration block to change the event colors and enable or disable the visitor QR on the monitor. The QR opens the visitor page for that event. Changes to monitor colors and QR visibility appear automatically.
@@ -34,6 +38,6 @@ Open **Layout settings** from the event administration block to change the event
 ## Other installation options
 
 - **Existing MariaDB:** Create a dedicated database and user. Copy `.env.external-db.example` to `.env`, set the database connection values, and run `docker compose -f compose.external-db.yaml up -d --build`.
-- **Portainer:** Build the local image with `docker build -t ips-multisite:0.2.14-alpha1 .`. Use `portainer-stack.yaml` for bundled MariaDB or `portainer-external-db.yaml` for an existing database. Set the corresponding environment variables in the stack.
+- **Portainer:** Build the local image with `docker build -t ips-multisite:0.2.15-alpha1 .`. Use `portainer-stack.yaml` for bundled MariaDB or `portainer-external-db.yaml` for an existing database. Set the corresponding environment variables in the stack.
 
 This is an alpha release intended for testing.

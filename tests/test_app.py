@@ -50,6 +50,29 @@ class ManagementTests(unittest.TestCase):
     def test_unknown_host_rejected(self):
         self.assertEqual(self.client.get('/', base_url='http://unregistered.test').status_code, 404)
 
+    def test_monitor_device_enrollment_auth_and_assignment(self):
+        import re
+        self.event()
+        device_id = 'a' * 32
+        enrolled = self.client.post('/api/monitor/v1/enroll', json={'id': device_id, 'name': 'Venue display'})
+        self.assertEqual(enrolled.status_code, 201)
+        secret = enrolled.json['secret']
+        self.assertEqual(self.client.post('/api/monitor/v1/enroll', json={'id': device_id}).status_code, 409)
+        self.assertEqual(self.client.get(f'/api/monitor/v1/{device_id}/config').status_code, 401)
+        self.assertEqual(self.client.get(f'/api/monitor/v1/{device_id}/config', headers={'Authorization':'Bearer '+secret}).json['event'], None)
+        import sqlite3
+        db = sqlite3.connect(self.config['SQLITE_TEST_PATH'])
+        event_id = db.execute("SELECT id FROM events WHERE slug='party'").fetchone()[0]
+        db.close()
+        self.post(self.client, '/manage', action='monitor_assign', target=device_id, event_id=event_id, name='Venue display')
+        response = self.client.get(f'/api/monitor/v1/{device_id}/config', headers={'Authorization':'Bearer '+secret})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json['event']['url'], 'http://localhost/party/monitor')
+        self.assertEqual(self.client.get(f'/api/monitor/v1/{device_id}/config', headers={'Authorization':'Bearer wrong'}).status_code, 401)
+        tile = self.client.get('/manage?tab=screens')
+        self.assertEqual(tile.status_code, 200)
+        self.assertIn(b'Venue display', tile.data)
+
     def test_reserved_slug(self):
         self.assertEqual(self.event('api').status_code, 400)
 

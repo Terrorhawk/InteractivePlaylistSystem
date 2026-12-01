@@ -11,6 +11,8 @@ FILES = [
     'compose.yaml', 'compose.external-db.yaml', 'portainer-stack.yaml', 'portainer-external-db.yaml',
     'templates/login.html', 'templates/page.html', 'templates/music.html', 'templates/monitor.html', 'protocol/ips_remote.py', 'protocol/player_v6.py',
     'tests/test_app.py', 'tests/test_runtime.py', 'README.md', 'VALIDATIE.md', 'NOTICE.md', 'build_release.py',
+    'raspberry-pi/README.md', 'raspberry-pi/install.sh', 'raspberry-pi/prepare-master-image.sh',
+    'raspberry-pi/agent.py', 'raspberry-pi/launcher.py', 'raspberry-pi/setup.html', 'raspberry-pi/update.sh',
 ]
 
 if __name__ == '__main__':

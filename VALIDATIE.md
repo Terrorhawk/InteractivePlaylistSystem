@@ -32,3 +32,5 @@ Update 0.2.2: geen publieke eventlijst; muziektemplate en primaire stylesheet ov
 0.2.13-alpha1: volledige fallbackplaylists verwijderd uit de periodieke statusresponse. De voorvertoning bevat alleen ID, titel en duur. Regressietest met 500 nummers controleert beide statusroutes en apart fallbackbeheer. In deze test daalt de overeenkomstige oude JSON-response van 65.607 naar 424 bytes bij een lege wachtrij.
 
 0.2.14-alpha1: playlistinformatie met ingeladen aantal nummers, totale duur en YouTube Music-link. Beheerresponse bevat uitsluitend samenvattingen; polling blijft compact. Alle 62 tests geslaagd. Browsercontrole bevestigt openen/sluiten en mobiele weergave zonder horizontale overflow.
+
+0.2.15-alpha1: globale Schermen-tab en Raspberry Pi-agent/master-imagebestanden opgenomen. Docker-buildcontext gecorrigeerd zodat raspberry-pi wordt meegenomen. Alle 63 tests geslaagd, inclusief registratie, authenticatie en eventtoewijzing van schermen. Python-syntax van alle pakketbestanden gecontroleerd voor 3.12. Docker-build en echte Pi-hardware niet beschikbaar in deze omgeving.
