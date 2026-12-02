@@ -267,3 +267,5 @@ ENGLISH.update({'Automatisch vernieuwen': 'Auto refresh', 'Laatste actie': 'Last
 ENGLISH.update({'Licht (pi friendly)': 'Light (Pi friendly)', 'Zwaar (experiment)': 'Heavy (experimental)', 'Software-update bevestigd door geïnstalleerde monitorversie.': 'Software update confirmed by installed monitor version.'})
 
 ENGLISH.update({'Animeer de monitorachtergrond': 'Animate the monitor background', 'Uit: stilstaande lijnen. Aan: bewegende golflijnen en gloed. Voor een Pi 2 adviseren we uit.': 'Off: static lines. On: animated waves and glow. Off is recommended for a Pi 2.'})
+
+ENGLISH.update({'Momenteel speelt er niks': 'Nothing is playing right now', 'Player gestopt': 'Player stopped', 'Tweede regel feesttekst': 'Second line of celebration text', 'Leeg laten om de tweede regel te verbergen. Gebruik {year} voor het automatische jaartal.': 'Leave empty to hide the second line. Use {year} for the automatic year.'})

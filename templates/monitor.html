@@ -77,7 +77,7 @@
   <section class="now" id="now" aria-label="{{ t('Huidig nummer') }}">
     <div id="artwork" hidden></div>
     <div class="kicker" id="player-label"></div>
-    <h1 id="title"></h1>
+    <h1 id="title"></h1><div id="artist" class="muted" style="font-size:clamp(18px,min(2.5vw,4vh),44px);margin-bottom:1vh;overflow-wrap:anywhere" hidden></div><div id="idle-status" class="muted" hidden></div>
     <div id="timing" hidden>
       <div class="time" id="remaining"></div>
       <div class="muted">{{ t('resterend') }}</div>
@@ -170,12 +170,18 @@ function render() {
   byId('visitor-vote').hidden = !state.monitorQr;
   const qrUrl = {{ url_for('visitor_qr', slug=slug)|tojson }} + '?scheme=' + location.protocol.slice(0,-1) + '&fg=' + encodeURIComponent(state.layout.qr_foreground) + '&bg=' + encodeURIComponent(state.layout.qr_background);
   if (state.monitorQr && byId('vote-qr').getAttribute('src') !== qrUrl) byId('vote-qr').src = qrUrl;
-  showArtwork(state.online ? state.artwork : null, state.artworkFallback);
+  const active = state.online && state.connected && state.playing;
+  showArtwork(active ? state.artwork : null, active ? state.artworkFallback : null);
   byId('player-label').textContent = !state.online ? {{ t('Liveshow')|tojson }} :
-    !state.connected ? {{ t('Speler niet bereikbaar')|tojson }} : state.playing ? {{ t('Nu aan het spelen')|tojson }} : {{ t('Playerstatus')|tojson }};
+    !state.connected ? {{ t('Speler niet bereikbaar')|tojson }} : active ? {{ t('Nu aan het spelen')|tojson }} : '';
   byId('title').textContent = !state.online ? {{ t('Liveshow actief')|tojson }} :
-    !state.connected ? {{ t('Even geen muziekstatus')|tojson }} : state.title || {{ t('Wachten op het volgende nummer')|tojson }};
-  const timed = state.online && state.title && state.duration > 0;
+    !state.connected ? {{ t('Even geen muziekstatus')|tojson }} : active ? (state.title || {{ t('Nu aan het spelen')|tojson }}) : {{ t('Momenteel speelt er niks')|tojson }};
+  byId('artist').textContent = active ? state.artist || '' : '';
+  byId('artist').hidden = !active || !state.artist;
+  byId('idle-status').hidden = !state.online || !state.connected || active;
+  byId('idle-status').textContent = state.playbackState === 'paused' ? {{ t('Pauze')|tojson }} : {{ t('Player gestopt')|tojson }};
+  byId('visitor-vote').hidden = !state.monitorQr || (state.online && state.connected && !active);
+  const timed = active && state.title && state.duration > 0;
   byId('timing').hidden = !timed;
   if (timed) {
     const elapsed = state.playing ? (performance.now() - received) / 1000 : 0;

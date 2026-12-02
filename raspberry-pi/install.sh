@@ -9,6 +9,23 @@ if [[ "$SERVER_URL" != https://* && "$SERVER_URL" != http://* ]]; then
   exit 2
 fi
 
+# A standalone copy downloaded with curl has no sibling files. Fetch the
+# installer payload from the same server release before changing the system.
+for payload in agent.py launcher.py jobs.py setup.html; do
+  if [[ ! -s "$SCRIPT_DIR/$payload" ]]; then
+    curl -fsSL "$SERVER_URL/api/monitor/v1/software/$payload" -o "$SCRIPT_DIR/$payload"
+  fi
+done
+if [[ ! -s "$SCRIPT_DIR/VERSION" ]]; then
+  version_json="$(curl -fsSL "$SERVER_URL/api/monitor/v1/software/version")"
+  version="$(printf '%s\n' "$version_json" | sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
+  if [[ -z "$version" ]]; then
+    echo 'Could not read the monitor software version from the server.' >&2
+    exit 1
+  fi
+  printf '%s\n' "$version" >"$SCRIPT_DIR/VERSION"
+fi
+
 apt-get update
 apt-get install -y --no-install-recommends \
   chromium dnsmasq network-manager openbox python3 raspi-config systemd-timesyncd unclutter-xfixes \

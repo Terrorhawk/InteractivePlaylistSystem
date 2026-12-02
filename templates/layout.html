@@ -36,6 +36,8 @@ button { padding: 14px 20px; border: 0; border-radius: 10px; background: var(--i
 <label>{{ t('Aftellen tot (eigen planning)') }}<input type="datetime-local" name="new_year_target" value="{{ new_year.target }}"></label>
 </div>
 <label>{{ t('Feesttekst na de countdown') }}<input name="new_year_greeting" maxlength="160" value="{{ new_year.greeting }}" required></label>
+<label>{{ t('Tweede regel feesttekst') }}<input name="new_year_subtitle" maxlength="160" value="{{ new_year.subtitle if new_year.subtitle is not none else '{year}' if new_year.mode == 'annual' else '' }}"></label>
+<p>{{ t('Leeg laten om de tweede regel te verbergen. Gebruik {year} voor het automatische jaartal.') }}</p>
 <label>{{ t('Vuurwerkeffect') }}<select name="new_year_effect"><option value="light" {% if new_year.effect=='light' %}selected{% endif %}>{{ t('Licht (pi friendly)') }}</option><option value="original" {% if new_year.effect=='original' %}selected{% endif %}>{{ t('Zwaar (experiment)') }}</option></select></label>
 <p>{{ t('Het originele effect wordt extern geladen en kan te zwaar zijn voor een Pi 2. Gebruik Test op monitors om het te vergelijken. De lichte variant blijft lokaal beschikbaar.') }}</p>
 <label>{{ t('Tekst boven de countdown') }}<input name="new_year_text" maxlength="160" value="{{ new_year.text }}" placeholder="{{ t('Samen aftellen naar') }}"></label>

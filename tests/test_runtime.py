@@ -110,6 +110,50 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(self.post(self.client, '/party/layout', revision=3, action='new_year_test_stop').status_code, 302)
         self.assertFalse(self.client.get('/party/monitor/state').json['newYear']['enabled'])
 
+    def test_monitor_artist_and_idle_state(self):
+        calls = []
+        class WithArtist(Music):
+            def get_song(self, video):
+                calls.append(video)
+                return {'videoDetails': {'title':'Song title', 'author':'The artist'}}
+        self.app.config['MUSIC_FACTORY'] = WithArtist
+        self.add()
+        self.sync(video='', state='unknown')
+        self.ack(self.command().json['command'])
+        self.sync()
+        active = self.client.get('/party/monitor/state').json
+        self.assertEqual(active['title'], 'Song title')
+        self.assertEqual(active['artist'], 'The artist')
+        self.client.get('/party/monitor/state')
+        self.assertEqual(len(calls), 1)
+        for phase in ['paused', 'unknown', 'ended']:
+            self.sync(state=phase)
+            idle = self.client.get('/party/monitor/state').json
+            self.assertEqual(idle['playbackState'], phase)
+            self.assertFalse(idle['playing'])
+            self.assertIsNone(idle['title'])
+            self.assertEqual(idle['artist'], '')
+            self.assertIsNone(idle['artwork'])
+            self.assertIsNone(idle['duration'])
+
+    def test_celebration_second_line(self):
+        from layout import COLORS, new_year_schedule
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        import sqlite3, json
+        colors = {key:value[1] for key,value in COLORS.items()}
+        self.assertEqual(self.post(self.client, '/party/layout', revision=1,
+                         new_year_subtitle='Welkom <iedereen> {year}', **colors).status_code, 302)
+        db = sqlite3.connect(self.config['SQLITE_TEST_PATH'])
+        saved = json.loads(db.execute("SELECT settings FROM events WHERE slug='party'").fetchone()[0]);db.close()
+        plan = new_year_schedule(saved, datetime(2026,12,31,tzinfo=ZoneInfo('Europe/Amsterdam')))
+        self.assertEqual(plan['secondaryText'], 'Welkom <iedereen> 2027')
+        self.post(self.client, '/party/layout', revision=2, action='new_year_test', new_year_subtitle='Gefeliciteerd!')
+        self.assertEqual(self.client.get('/party/monitor/state').json['newYear']['secondaryText'], 'Gefeliciteerd!')
+        self.assertEqual(self.post(self.client, '/party/layout', revision=3, new_year_subtitle='x'*161, **colors).status_code, 400)
+        self.post(self.client, '/party/layout', revision=3, action='new_year_test', new_year_subtitle='')
+        self.assertEqual(self.client.get('/party/monitor/state').json['newYear']['secondaryText'], '')
+
     def test_monitor_background_animation_toggle(self):
         from layout import COLORS
         colors = {key: value[1] for key, value in COLORS.items()}

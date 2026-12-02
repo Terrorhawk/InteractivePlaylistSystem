@@ -16,7 +16,7 @@ import uuid
 from urllib.parse import urlsplit, urlunsplit
 
 from i18n import translate
-from layout import event_layout, new_year_schedule, new_year_schedule
+from layout import event_layout, new_year_schedule
 from flask import Blueprint, abort, g, jsonify, redirect, render_template, request, session
 from werkzeug.local import LocalProxy
 from protocol.ips_remote import Bridge, Conflict, VIDEO, same_secret
@@ -368,12 +368,26 @@ def install_runtime(app, connect, execute, query, allowed, page):
             if playing:
                 position += max(0, (bridge.now() - player['receivedAt']) / 1000)
             artwork = bridge.artwork_for(current['id']) if known else None
+            metadata = next((track for track in [current, *bridge.ns['queue'], *bridge.ns['fallback_tracks'], bridge.ns['catalogue'].get(current.get('id'), {})]
+                             if track.get('id', current.get('id')) == current.get('id') and track.get('artist')), current)
+            if playing and not metadata.get('artist'):
+                record = bridge.ns['catalogue'].setdefault(current['id'], dict(title=current.get('title', current['id']), at=bridge.clock()))
+                if bridge.clock()-record.get('monitor_metadata_checked', -3601) > 3600:
+                    record['monitor_metadata_checked'] = bridge.clock()
+                    try:
+                        details = catalogue().get_song(current['id']).get('videoDetails', {})
+                        record.update(artist=str(details.get('author') or '')[:240], display_title=str(details.get('title') or current['title'])[:240])
+                    except Exception:
+                        pass
+                if record.get('artist'):
+                    metadata = record
             colors, show_qr = event_layout(bridge.ns['settings'])
             return jsonify(newYear=new_year_schedule(bridge.ns['settings']), serverTime=bridge.now(), layout=colors, monitorQr=show_qr, monitorAnimation=bool(bridge.ns['settings'].get('layout', {}).get('monitor_animation', False)), online=snapshot['online'], connected=snapshot['connected'],
-                           title=current.get('title') if known else None,
-                           artwork=monitor_artwork(artwork), artworkFallback=artwork,
-                           position=position if known else 0,
-                           duration=player.get('duration') if known else None, playing=playing,
+                           title=metadata.get('display_title', current.get('title')) if playing else None, artist=metadata.get('artist', '') if playing else '',
+                           playbackState=player.get('playbackState', 'unknown') if snapshot['connected'] else 'unknown',
+                           artwork=monitor_artwork(artwork) if playing else None, artworkFallback=artwork if playing else None,
+                           position=position if playing else 0,
+                           duration=player.get('duration') if playing else None, playing=playing,
                            queue=[dict(title=item['title'], votes=item['votes'], duration=item.get('duration'))
                                   for item in ordered_queue],
                            fallback=[dict(title=track['title'], duration=track.get('duration')) for track in preview])
@@ -418,7 +432,7 @@ def install_runtime(app, connect, execute, query, allowed, page):
                     duration = (sum(int(part) * 60**i for i, part in enumerate(reversed(parts)))
                                 if 2 <= len(parts) <= 3 and all(p.isascii() and p.isdigit() and len(p) <= 3 for p in parts)
                                 else None)
-                bridge.ns['catalogue'][video] = dict(title=title, at=bridge.clock(), duration=duration,
+                bridge.ns['catalogue'][video] = dict(title=title, display_title=str(track.get('title','Onbekend'))[:240], artist=artist, at=bridge.clock(), duration=duration,
                                                      artwork=track_artwork(track))
                 blocked = bridge.blocked_until(video)
                 results.append(dict(id=video, title=str(track.get('title','Onbekend'))[:240], artist=artist, duration=track.get('duration',''), blockedUntil=blocked*1000,
@@ -480,7 +494,7 @@ def install_runtime(app, connect, execute, query, allowed, page):
                             item.pop('suppressed_at', None)
             key = str(uuid.uuid4())
             bridge.ns['queue'].append(dict(id=video, key=key, title=record['title'], votes=1, owner=visitor, timestamp=now,
-                                           duration=record.get('duration'), artwork=record.get('artwork')))
+                                           duration=record.get('duration'), artwork=record.get('artwork'), artist=record.get('artist', ''), display_title=record.get('display_title', record['title'])))
             bridge.ns['votes'].append(dict(visitor=visitor, track=key, direction=1, at=now, active=True))
             bridge.ns['requests'].append(dict(visitor=visitor, at=now))
         if request.form.get('_return') == 'page':
@@ -660,7 +674,7 @@ def install_runtime(app, connect, execute, query, allowed, page):
                             duration = duration*60+int(part)
                     if VIDEO.fullmatch(x.get('videoId') or '') and 0 < duration <= bridge.ns['settings']['fallback_max_minutes']*60:
                         tracks.append(dict(id=x['videoId'], title=str(x.get('title', x['videoId']))[:240],
-                                           duration=duration, artwork=track_artwork(x)))
+                                           duration=duration, artwork=track_artwork(x), artist=', '.join(a.get('name','') for a in x.get('artists',[]) if a.get('id'))))
                 bridge.ns['playlists'] = [x for x in bridge.ns['playlists'] if x['id'] != code] + [dict(id=code, name=playlist.get('title', code), tracks=tracks)]
             except (ValueError, TypeError):
                 return jsonify(error=translate('Playlist bevat ongeldige metadata.', app.jinja_env.globals["ips_language"])), 502

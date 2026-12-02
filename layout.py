@@ -41,7 +41,7 @@ def new_year_settings(settings):
     return dict(enabled=bool(saved.get('enabled', False)), start=saved.get('start', '23:30'), text=saved.get('text', ''),
                 minutes=saved.get('minutes', 15), timezone=saved.get('timezone', 'Europe/Amsterdam'),
                 mode=saved.get('mode', 'annual'), begins=saved.get('begins', ''), target=saved.get('target', ''),
-                greeting=saved.get('greeting', 'HAPPY NEW YEAR'), effect=saved.get('effect', 'light'))
+                greeting=saved.get('greeting', 'HAPPY NEW YEAR'), subtitle=saved.get('subtitle'), effect=saved.get('effect', 'light'))
 
 
 def new_year_schedule(settings, now=None):
@@ -69,4 +69,5 @@ def new_year_schedule(settings, now=None):
     return dict(enabled=config['enabled'], start=start.timestamp()*1000,
                 midnight=midnight.timestamp()*1000, end=end.timestamp()*1000,
                 year=year, timezone=config['timezone'], text=config['text'], greeting=config['greeting'],
-                effect=config['effect'], showYear=config['mode'] == 'annual')
+                effect=config['effect'], showYear=config['mode'] == 'annual',
+                secondaryText=(config['subtitle'].replace('{year}',str(year)) if config['subtitle'] is not None else str(year) if config['mode']=='annual' else ''))

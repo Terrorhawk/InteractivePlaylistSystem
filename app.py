@@ -127,11 +127,13 @@ def create_app(config=None):
                     if effect not in ('light', 'original'):
                         abort(400)
                     greeting = request.form.get('new_year_greeting', saved_countdown['greeting']).strip() or 'HAPPY NEW YEAR'
-                    if len(greeting) > 160:
+                    subtitle = request.form.get('new_year_subtitle', saved_countdown['subtitle'])
+                    if len(greeting) > 160 or (subtitle is not None and len(subtitle) > 160):
                         abort(400)
                     layout['new_year_test'] = dict(enabled=True, start=stamp, midnight=stamp+10000,
                                                    end=stamp+40000, year=datetime.now(zone).year+1, text=text,
-                                                   greeting=greeting, effect=effect, showYear=saved_countdown['mode']=='annual')
+                                                   greeting=greeting, effect=effect, showYear=saved_countdown['mode']=='annual',
+                                                   secondaryText=subtitle.replace('{year}',str(datetime.now(zone).year+1)) if subtitle is not None else str(datetime.now(zone).year+1) if saved_countdown['mode']=='annual' else '')
                 else:
                     layout.pop('new_year_test', None)
                 cursor = execute(g.db, 'UPDATE events SET settings=?,revision=revision+1 WHERE id=? AND revision=?',
@@ -164,6 +166,9 @@ def create_app(config=None):
             mode = request.form.get('new_year_mode', 'annual')
             effect = request.form.get('new_year_effect', 'light')
             greeting = request.form.get('new_year_greeting', 'HAPPY NEW YEAR').strip() or 'HAPPY NEW YEAR'
+            subtitle = request.form.get('new_year_subtitle')
+            if subtitle is not None and len(subtitle) > 160:
+                abort(400, 'Tweede regel is te lang.')
             begins = request.form.get('new_year_begins', '')
             target = request.form.get('new_year_target', '')
             if mode not in ('annual', 'custom') or effect not in ('light', 'original') or len(greeting) > 160:
@@ -188,7 +193,7 @@ def create_app(config=None):
                                   'monitor_animation': request.form.get('monitor_animation') == 'yes',
                                   'new_year': dict(enabled=request.form.get('new_year_enabled') == 'yes',
                                                    start=start, minutes=minutes, timezone=timezone, text=countdown_text,
-                                                   mode=mode, begins=begins, target=target, greeting=greeting, effect=effect)}
+                                                   mode=mode, begins=begins, target=target, greeting=greeting, effect=effect, subtitle=subtitle)}
             cursor = execute(g.db, 'UPDATE events SET settings=?,revision=revision+1 WHERE id=? AND revision=?',
                              (json.dumps(settings), event['id'], request.form.get('revision', '')))
             if cursor.rowcount != 1:

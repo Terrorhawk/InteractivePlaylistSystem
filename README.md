@@ -55,6 +55,8 @@ A global or site administrator can choose a default event at `/site/settings` on
 - **Add fallback music.** In **Fallback playlists**, add a YouTube Music playlist by URL or ID. IPS uses these tracks when no request is eligible to play. Click **Start queue** when you're ready.
 - **Share the event.** Guests open `/<event-slug>/` to search for tracks, request songs and vote on the queue. Open `/<event-slug>/monitor` on a TV to show the current track, countdown and upcoming music.
 
+The monitor shows the artist below the current track. When playback pauses or stops, the artwork and track information are replaced by an idle message and the player status.
+
 ## Raspberry Pi displays
 
 Open **Screens** in global management to assign registered Pi displays to an event and manage them remotely. See the [Pi installation and master image instructions](raspberry-pi/README.md). The Pi agent files are included in the Docker image. The Screens page refreshes automatically every 10 seconds (select 5, 10, 30 or 60 seconds). Each device shows its last action: queued, sent, running, succeeded or failed. OS upgrades report progress and reboot only after success. Update the Pi monitor software to receive detailed results; older agents are shown as execution unconfirmed.
@@ -63,11 +65,11 @@ Open **Screens** in global management to assign registered Pi displays to an eve
 
 Open **Layout settings** from the event administration block to change the event colors and enable or disable the visitor QR on the monitor. The QR opens the visitor page for that event. Changes to monitor colors, QR visibility and background animation appear automatically. Background animation is disabled by default; enable it per event for animated waves and glow. Keep it disabled for lower Pi CPU usage.
 
-In **Countdown and celebration** under Layout settings, choose annual New Year or a custom start and target date/time for birthdays and other occasions. Set the countdown label, celebration text, time zone and display duration. Test on all event monitors with the test/stop buttons; playback continues during live shows too. The lightweight fireworks run locally. The experimental **Original Firework demo** embeds [tinluuVTL/Firework](https://github.com/tinluuVTL/Firework) from its external demo site, requires internet and may be too heavy for a Pi 2. It loads only during the celebration; choose the lightweight option to return to the local effect.
+In **Countdown and celebration** under Layout settings, choose annual New Year or a custom start and target date/time for birthdays and other occasions. Set the countdown label, celebration text, optional second line, time zone and display duration. Leave the second line empty to hide it, or use `{year}` for the automatic year. Test on all event monitors with the test/stop buttons; playback continues during live shows too. The lightweight fireworks run locally. The experimental **Original Firework demo** embeds [tinluuVTL/Firework](https://github.com/tinluuVTL/Firework) from its external demo site, requires internet and may be too heavy for a Pi 2. It loads only during the celebration; choose the lightweight option to return to the local effect.
 
 ## Other installation options
 
 - **Existing MariaDB:** Create a dedicated database and user. Copy `.env.external-db.example` to `.env`, set the database connection values, and run `docker compose -f compose.external-db.yaml up -d --build`.
-- **Portainer:** Build the local image with `docker build -t ips-multisite:0.2.18-alpha2 .`. Use `portainer-stack.yaml` for bundled MariaDB or `portainer-external-db.yaml` for an existing database. Set the corresponding environment variables in the stack.
+- **Portainer:** Build the local image with `docker build -t ips-multisite:0.2.19-alpha1 .`. Use `portainer-stack.yaml` for bundled MariaDB or `portainer-external-db.yaml` for an existing database. Set the corresponding environment variables in the stack.
 
 This is an alpha release intended for testing.
