@@ -5,6 +5,7 @@ import re
 import secrets
 import sqlite3
 import uuid
+from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
 import pymysql
@@ -200,7 +201,7 @@ def create_app(config=None):
             for sql in SCHEMA:
                 execute(db, sql)
             columns = {column[0] for column in execute(db, 'SELECT * FROM monitor_devices LIMIT 0').description}
-            for name, definition in (('metadata', "TEXT NOT NULL DEFAULT '{}'"), ('pending_command', 'TEXT'), ('ssh_password', 'VARCHAR(120)')):
+            for name, definition in (('metadata', "TEXT NOT NULL DEFAULT '{}'"), ('pending_command', 'TEXT'), ('ssh_password', 'VARCHAR(120)'), ('action_status', 'TEXT')):
                 if name not in columns:
                     execute(db, 'ALTER TABLE monitor_devices ADD COLUMN '+name+' '+definition)
             versions = execute(db, 'SELECT version FROM schema_version').fetchall()
@@ -318,6 +319,12 @@ def create_app(config=None):
         metadata = {k: str(data.get(k, ''))[:300] for k in ('hostname','model','serial','mac','ip','network','interface','os','os_version','monitor_version','arch','ram','updates')}
         execute(g.db, 'UPDATE monitor_devices SET metadata=? WHERE id=?', (json.dumps(metadata), device_id))
         command = json.loads(device['pending_command']) if device['pending_command'] else None
+        status = json.loads(device['action_status'] or '{}')
+        if command and status.get('state') in ('running', 'succeeded', 'failed'):
+            command = None
+        elif command and status.get('state') == 'queued':
+            status.update(state='sent', updated_at=datetime.now(timezone.utc).isoformat())
+            execute(g.db, 'UPDATE monitor_devices SET action_status=? WHERE id=? AND action_status=?', (json.dumps(status), device_id, device['action_status']))
         g.db.commit()
         return jsonify(command=command)
 
@@ -325,7 +332,26 @@ def create_app(config=None):
     def monitor_command_result(device_id):
         device = device_auth(device_id)
         data = request.get_json(silent=True) or {}
-        execute(g.db, 'UPDATE monitor_devices SET pending_command=NULL WHERE id=?', (device_id,))
+        status = json.loads(device['action_status'] or '{}')
+        if data.get('id'):
+            if data['id'] != status.get('id'):
+                abort(409, 'Oude opdrachtstatus.')
+            phase = data.get('state')
+            if phase not in ('running', 'succeeded', 'failed'):
+                abort(400)
+            if status.get('state') in ('succeeded', 'failed'):
+                return jsonify(ok=True)
+            status.update(state=phase, message=str(data.get('message', ''))[:300],
+                          updated_at=datetime.now(timezone.utc).isoformat())
+        else:
+            # Older agents only acknowledge dispatch; do not claim a completed upgrade.
+            if not device['pending_command']:
+                return jsonify(ok=True)
+            status.update(state='legacy', message='Oude agent: uitvoering niet bevestigd.',
+                          updated_at=datetime.now(timezone.utc).isoformat())
+        terminal = status.get('state') in ('succeeded', 'failed', 'legacy')
+        execute(g.db, 'UPDATE monitor_devices SET action_status=?,pending_command=? WHERE id=?',
+                (json.dumps(status), None if terminal else device['pending_command'], device_id))
         g.db.commit()
         return jsonify(ok=True)
 
@@ -356,7 +382,7 @@ def create_app(config=None):
         from flask import send_from_directory
         if filename == 'version':
             return jsonify(version=VERSION)
-        if filename not in ('agent.py', 'launcher.py', 'setup.html', 'install.sh', 'update.sh'):
+        if filename not in ('agent.py', 'launcher.py', 'jobs.py', 'setup.html', 'install.sh', 'update.sh'):
             abort(404)
         return send_from_directory(os.path.join(os.path.dirname(__file__), 'raspberry-pi'), filename, conditional=True)
 
@@ -430,7 +456,14 @@ def create_app(config=None):
                 device_id, command = request.form.get('target',''), request.form.get('command','')
                 if command not in ('os_update','software_update','reboot','hostname','password'):
                     abort(400, 'Ongeldige opdracht.')
-                payload = {'type': command}
+                device = query('SELECT * FROM monitor_devices WHERE id=?', (device_id,), one=True)
+                if not device:
+                    abort(404)
+                if device['pending_command']:
+                    abort(409, 'Er staat al een opdracht klaar of er is een opdracht bezig.')
+                payload = {'type': command, 'id': str(uuid.uuid4())}
+                action_status = dict(id=payload['id'], type=command, state='queued',
+                                     updated_at=datetime.now(timezone.utc).isoformat(), message='')
                 if command == 'hostname':
                     hostname = request.form.get('hostname','').strip().lower()
                     if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,62}', hostname): abort(400, 'Ongeldige hostname.')
@@ -441,7 +474,9 @@ def create_app(config=None):
                     password = '-'.join(secrets.choice(words) for _ in range(4))
                     payload['value'] = password
                     execute(g.db, 'UPDATE monitor_devices SET ssh_password=? WHERE id=?', (password, device_id))
-                execute(g.db, 'UPDATE monitor_devices SET pending_command=? WHERE id=?', (json.dumps(payload), device_id))
+                cursor = execute(g.db, 'UPDATE monitor_devices SET pending_command=?,action_status=? WHERE id=? AND pending_command IS NULL', (json.dumps(payload), json.dumps(action_status), device_id))
+                if cursor.rowcount != 1:
+                    abort(409, 'Er is al een opdracht bezig.')
             elif action == 'monitor_delete':
                 if request.form.get('confirm') != 'yes':
                     abort(400, 'Bevestig het verwijderen expliciet.')
@@ -457,8 +492,20 @@ def create_app(config=None):
         return page('Globaal beheer', management=True, sites=sites,
                     users=query('SELECT id,username,global_admin FROM users ORDER BY username'),
                     events=query('SELECT events.*,sites.name AS site_name FROM events JOIN sites ON sites.id=events.site_id ORDER BY sites.name,events.name'),
-                    monitors=[dict(x) | {'metadata': json.loads(x['metadata'] or '{}'), 'pending_command': x['pending_command']} for x in query('SELECT d.*,e.name AS event_name,s.name AS site_name FROM monitor_devices d LEFT JOIN events e ON e.id=d.event_id LEFT JOIN sites s ON s.id=e.site_id ORDER BY d.name')],
+                    monitors=[dict(x) | {'metadata': json.loads(x['metadata'] or '{}'), 'pending_command': x['pending_command'], 'action_status': json.loads(x['action_status'] or '{}')} for x in query('SELECT d.*,e.name AS event_name,s.name AS site_name FROM monitor_devices d LEFT JOIN events e ON e.id=d.event_id LEFT JOIN sites s ON s.id=e.site_id ORDER BY d.name')],
                     memberships=query("SELECT m.*,u.username,COALESCE(s.name,e.name) AS scope_name,es.name AS event_site FROM memberships m JOIN users u ON u.id=m.user_id LEFT JOIN sites s ON m.role='site' AND s.id=m.scope_id LEFT JOIN events e ON m.role='event' AND e.id=m.scope_id LEFT JOIN sites es ON es.id=e.site_id"))
+    @app.get(admin_path+'/screens-state')
+    def screens_state():
+        if not g.user or not g.user['global_admin']:
+            abort(403)
+        monitors = [dict(x) | {'metadata': json.loads(x['metadata'] or '{}'),
+                              'action_status': json.loads(x['action_status'] or '{}')}
+                    for x in query('SELECT d.*,e.name AS event_name FROM monitor_devices d LEFT JOIN events e ON e.id=d.event_id ORDER BY d.name')]
+        events = query('SELECT e.*,s.name AS site_name FROM events e JOIN sites s ON s.id=e.site_id ORDER BY s.name,e.name')
+        response = app.make_response(render_template('screens.html', monitors=monitors, events=events, csrf=session['csrf']))
+        response.headers['Cache-Control'] = 'no-store'
+        return response
+
     def set_default(site_id, event_id):
         if event_id:
             event=query('SELECT id FROM events WHERE id=? AND site_id=?', (event_id,site_id),one=True)

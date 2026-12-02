@@ -1,0 +1,43 @@
+import importlib.util
+from pathlib import Path
+import subprocess
+import unittest
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location('pi_jobs', Path(__file__).resolve().parents[1]/'raspberry-pi/jobs.py')
+jobs = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(jobs)
+
+class PiJobTests(unittest.TestCase):
+    def test_os_upgrade_reports_running_then_success(self):
+        reports = []
+        commands = []
+        def execute(args, **kwargs):
+            commands.append(args)
+            if 'full-upgrade' in args:
+                self.assertEqual(reports[-1][1], 'running')
+        with patch.object(jobs, 'progress', side_effect=lambda *args: reports.append(args)), patch.object(Path, 'unlink'):
+            jobs.run({'id':'test','type':'os_update'}, execute=execute)
+        self.assertEqual(reports[-1][1], 'succeeded')
+        self.assertEqual(commands[-1], ['shutdown','-r','+1'])
+
+    def test_os_upgrade_failure_does_not_reboot(self):
+        reports = []
+        commands = []
+        def execute(args, **kwargs):
+            commands.append(args)
+            raise subprocess.CalledProcessError(1, args)
+        with patch.object(jobs, 'progress', side_effect=lambda *args: reports.append(args)):
+            jobs.run({'id':'test','type':'os_update'}, execute=execute)
+        self.assertEqual(reports[-1][1], 'failed')
+        self.assertFalse(any(args[0]=='shutdown' for args in commands))
+
+    def test_software_waits_for_installer_and_redacts_failure(self):
+        reports = []
+        def execute(args, **kwargs):
+            self.assertEqual(reports[-1][1], 'running')
+            raise subprocess.CalledProcessError(1, ['secret-password'])
+        with patch.dict('os.environ', SERVER_URL='https://example.test'), patch.object(jobs, 'progress', side_effect=lambda *args: reports.append(args)):
+            jobs.run({'id':'test','type':'software_update','installer':'/test/install.sh'}, execute=execute)
+        self.assertEqual(reports[-1][1], 'failed')
+        self.assertNotIn('secret-password', reports[-1][2])

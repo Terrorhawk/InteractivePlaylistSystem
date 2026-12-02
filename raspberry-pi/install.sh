@@ -55,7 +55,17 @@ if ! id ips >/dev/null 2>&1; then useradd -m -s /bin/bash -G sudo ips; fi
 usermod -aG sudo ips
 install -d -o ips -g ips -m 0750 /home/ips/.config/openbox
 
-install -m 0755 "$SCRIPT_DIR/agent.py" "$SCRIPT_DIR/launcher.py" /opt/ips-monitor/
+# Older agents did not download jobs.py. Bootstrap it during their first upgrade.
+if [[ ! -f "$SCRIPT_DIR/jobs.py" ]]; then
+  python3 - "$SERVER_URL" "$SCRIPT_DIR/jobs.py" <<'PYJOB'
+import sys, urllib.request
+with urllib.request.urlopen(sys.argv[1]+'/api/monitor/v1/software/jobs.py', timeout=30) as response:
+    data = response.read()
+with open(sys.argv[2], 'wb') as output:
+    output.write(data)
+PYJOB
+fi
+install -m 0755 "$SCRIPT_DIR/agent.py" "$SCRIPT_DIR/launcher.py" "$SCRIPT_DIR/jobs.py" /opt/ips-monitor/
 install -m 0644 "$SCRIPT_DIR/setup.html" /opt/ips-monitor/setup.html
 install -m 0644 "$SCRIPT_DIR/VERSION" /opt/ips-monitor/VERSION
 install -d -m 0755 /etc/chromium/policies/managed

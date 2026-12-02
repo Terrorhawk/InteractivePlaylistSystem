@@ -69,38 +69,46 @@ def pending_updates():
  except Exception:pass
  return count
 
+def report_progress(state):
+ path=ROOT/'action-progress.json'
+ if path.exists():
+  value=json.loads(path.read_text())
+  if value.get('state')=='running' and re.fullmatch(r'[a-zA-Z0-9-]{1,64}',value.get('id','')):
+   unit='ips-monitor-job-'+value['id']+'.service'
+   if subprocess.run(['systemctl','is-active','--quiet',unit],check=False,timeout=10).returncode:
+    value.update(state='failed',message='Opdracht onderbroken; proces draait niet meer.')
+    path.write_text(json.dumps(value));path.chmod(0o600)
+  try:http_json(SERVER+'/api/monitor/v1/'+ID+'/command-result',state,'POST',value)
+  except urllib.error.HTTPError as error:
+   if error.code!=409:raise
+
 def run_command(job):
- kind=job.get('type')
- if kind=='reboot': subprocess.Popen(['shutdown','-r','+1']); return
- if kind=='os_update':
-  subprocess.run(['apt-get','update'],check=False,timeout=600)
-  result=subprocess.run(['apt-get','-y','full-upgrade'],check=False,timeout=7200)
-  if result.returncode==0: subprocess.Popen(['shutdown','-r','+1'])
- elif kind=='hostname':
-  value=job.get('value','')
-  if re.fullmatch(r'[a-z0-9][a-z0-9-]{0,62}',value): subprocess.run(['hostnamectl','set-hostname',value],check=False)
- elif kind=='password':
-  value=job.get('value','')
-  if value: subprocess.run(['chpasswd'],input='ips:'+value,text=True,check=False)
- elif kind=='software_update':
-  update_dir=ROOT/'software-update'
-  try:
+ job_id=job.get('id','')
+ if not re.fullmatch(r'[a-zA-Z0-9-]{1,64}',job_id):
+  raise ValueError('Command ID required; update server first')
+ job_file=ROOT/('job-'+job_id+'.json')
+ if job_file.exists():return
+ try:
+  if job['type']=='software_update':
+   update_dir=ROOT/'software-update'
    shutil.rmtree(update_dir,ignore_errors=True)
    update_dir.mkdir(mode=0o700)
-   for filename in ('agent.py','launcher.py','setup.html','install.sh'):
+   for filename in ('agent.py','launcher.py','jobs.py','setup.html','install.sh'):
     with urllib.request.urlopen(SERVER+'/api/monitor/v1/software/'+filename,timeout=30) as response:
      (update_dir/filename).write_bytes(response.read())
    with urllib.request.urlopen(SERVER+'/api/monitor/v1/software/version',timeout=30) as response:
     package_version=json.loads(response.read()).get('version','unknown')
    (update_dir/'VERSION').write_text(package_version+'\n')
-   runner=update_dir/'run-update.sh'
-   runner.write_text('#!/bin/bash\nset -euo pipefail\nsleep 10\nexec /bin/bash "$(dirname "$0")/install.sh" "$1"\n')
-   runner.chmod(0o700)
-   unit='ips-monitor-software-update-'+secrets.token_hex(4)
-   subprocess.run(['systemd-run','--unit='+unit,'--collect','/bin/bash',str(runner),SERVER],
-                  check=True,capture_output=True,text=True,timeout=15)
-  except Exception:
-   shutil.rmtree(update_dir,ignore_errors=True)
+   job['installer']=str(update_dir/'install.sh')
+  job_file.write_text(json.dumps(job));job_file.chmod(0o600)
+  subprocess.run(['systemd-run','--unit=ips-monitor-job-'+job_id,'--collect',
+                  '--setenv=SERVER_URL='+SERVER,'/usr/bin/python3','/opt/ips-monitor/jobs.py',str(job_file)],
+                 check=True,capture_output=True,text=True,timeout=15)
+ except Exception:
+  value=dict(id=job_id,state='failed',message='Opdracht starten of downloaden mislukt.')
+  progress_file=ROOT/'action-progress.json'
+  progress_file.write_text(json.dumps(value));progress_file.chmod(0o600)
+
 
 def start_ap():
  ssid='IPS-Setup-'+ID[-4:]
@@ -152,9 +160,9 @@ def poll():
      save(state)
     config=http_json(SERVER+'/api/monitor/v1/'+ID+'/config',state)
     result=http_json(SERVER+'/api/monitor/v1/'+ID+'/heartbeat',state,'POST',metadata())
+    report_progress(state)
     if result.get('command'):
      run_command(result['command'])
-     http_json(SERVER+'/api/monitor/v1/'+ID+'/command-result',state,'POST',{'ok':True})
     new_url=(config.get('event') or {}).get('url')
     if new_url and new_url != state.get('url'):
      state['url']=new_url; save(state)

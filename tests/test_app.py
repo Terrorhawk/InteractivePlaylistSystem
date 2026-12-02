@@ -86,6 +86,34 @@ class ManagementTests(unittest.TestCase):
         for name in ['app.py', '.env', 'ips-pi.zip']:
             self.assertEqual(self.client.get('/api/monitor/v1/software/'+name).status_code, 404)
 
+    def test_monitor_action_lifecycle_and_live_fragment(self):
+        device = 'c'*32
+        enrolled = self.client.post('/api/monitor/v1/enroll', json={'id':device,'name':'Status screen'}).json
+        headers = {'Authorization':'Bearer '+enrolled['secret']}
+        self.assertEqual(self.app.test_client().get('/manage/screens-state').status_code, 403)
+        fragment = self.client.get('/manage/screens-state')
+        self.assertEqual(fragment.status_code, 200)
+        self.assertIn(b'Status screen', fragment.data)
+        self.assertEqual(fragment.headers['Cache-Control'], 'no-store')
+        self.assertEqual(self.post(self.client, '/manage', action='monitor_command', target=device, command='os_update').status_code, 302)
+        self.assertEqual(self.post(self.client, '/manage', action='monitor_command', target=device, command='reboot').status_code, 409)
+        received = self.client.post('/api/monitor/v1/'+device+'/heartbeat', headers=headers, json={}).json['command']
+        self.assertEqual(received['type'], 'os_update')
+        self.assertIn(b'Verzonden', self.client.get('/manage/screens-state').data)
+        path = '/api/monitor/v1/'+device+'/command-result'
+        self.assertEqual(self.client.post(path, headers=headers, json={'id':'wrong','state':'succeeded'}).status_code, 409)
+        self.assertEqual(self.client.post(path, headers=headers, json={'id':received['id'],'state':'running','message':'OS-upgrade bezig. Dit kan enige tijd duren.'}).status_code, 200)
+        self.assertIsNone(self.client.post('/api/monitor/v1/'+device+'/heartbeat', headers=headers, json={}).json['command'])
+        self.assertIn(b'Bezig', self.client.get('/manage/screens-state').data)
+        self.assertEqual(self.client.post(path, headers=headers, json={'id':received['id'],'state':'succeeded','message':'OS-upgrade klaar; herstart ingepland over één minuut.'}).status_code, 200)
+        self.assertIn(b'Geslaagd', self.client.get('/manage/screens-state').data)
+        self.assertEqual(self.post(self.client, '/manage', action='monitor_command', target=device, command='reboot').status_code, 302)
+        second = self.client.post('/api/monitor/v1/'+device+'/heartbeat', headers=headers, json={}).json['command']
+        self.assertNotEqual(second['id'], received['id'])
+        self.assertEqual(self.client.post(path, headers=headers, json={'id':received['id'],'state':'failed'}).status_code, 409)
+        self.client.post(path, headers=headers, json={'ok':True})
+        self.assertIn(b'Uitvoering niet bevestigd', self.client.get('/manage/screens-state').data)
+
     def test_reserved_slug(self):
         self.assertEqual(self.event('api').status_code, 400)
 

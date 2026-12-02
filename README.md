@@ -57,7 +57,7 @@ A global or site administrator can choose a default event at `/site/settings` on
 
 ## Raspberry Pi displays
 
-Open **Screens** in global management to assign registered Pi displays to an event and manage them remotely. See the [Pi installation and master image instructions](raspberry-pi/README.md). The Pi agent files are included in the Docker image.
+Open **Screens** in global management to assign registered Pi displays to an event and manage them remotely. See the [Pi installation and master image instructions](raspberry-pi/README.md). The Pi agent files are included in the Docker image. The Screens page refreshes automatically every 10 seconds (select 5, 10, 30 or 60 seconds). Each device shows its last action: queued, sent, running, succeeded or failed. OS upgrades report progress and reboot only after success. Update the Pi monitor software to receive detailed results; older agents are shown as execution unconfirmed.
 
 ## Event appearance
 

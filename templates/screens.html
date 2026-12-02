@@ -1,4 +1,6 @@
+{% macro hidden(action) %}<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="{{ action }}">{% endmacro %}
 <style>
+.device-action[data-state=running]{border-color:var(--accent)!important}.device-action[data-state=failed]{border-color:var(--ips-error)!important}
 .screen-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:20px}
 .screen-card{background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:22px;min-width:0}
 .screen-heading{display:flex;align-items:center;gap:14px;margin-bottom:16px}.screen-heading h3{margin:0;font-size:19px;overflow-wrap:anywhere}.screen-heading p{margin:3px 0 0;color:var(--muted);font-size:14px}
@@ -9,21 +11,48 @@
 .screen-card button{padding:8px 12px;font-size:13px;min-height:36px;border-radius:8px}.screen-card .actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.screen-card .actions button{background:var(--ips-secondary);color:var(--text)}.screen-assign{border-top:1px solid var(--line);margin-top:16px;padding-top:6px}.screen-card .hostname-action{display:flex;gap:8px;align-items:end}.hostname-action label{flex:1;min-width:0}.hostname-action button{margin-bottom:10px}.screen-card .update-note{color:var(--accent);font-size:13px}.screen-card .ssh-login{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.screen-card code{font-size:14px}.screen-card .ssh-login input{width:auto;min-width:0;flex:1;margin:0;font-family:monospace}
 </style>
 <section><h2>{{ t('Monitor schermen') }}</h2><p class="muted">{{ t('Apparaten melden zichzelf aan zodra ze online zijn.') }}</p>
-<div class="screen-grid">{% for d in monitors %}{% set m=d.metadata %}{% set model=m.model or '' %}{% set badge='Pi' %}
+<label style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">{{ t('Automatisch vernieuwen') }}<select id="screen-refresh" style="width:auto;padding:6px 10px"><option value="5">5 s</option><option value="10" selected>10 s</option><option value="30">30 s</option><option value="60">60 s</option></select><span id="screen-refresh-status" class="muted" role="status"></span></label><div class="screen-grid">{% for d in monitors %}{% set m=d.metadata %}{% set model=m.model or '' %}{% set badge='Pi' %}
 {% if 'Raspberry Pi 1' in model %}{% set badge='Pi 1' %}{% elif 'Raspberry Pi 2' in model %}{% set badge='Pi 2' %}{% elif 'Raspberry Pi 3' in model %}{% set badge='Pi 3' %}{% elif 'Raspberry Pi 4' in model %}{% set badge='Pi 4' %}{% elif 'Raspberry Pi 5' in model %}{% set badge='Pi 5' %}{% elif 'Zero' in model %}{% set badge='Zero' %}{% elif 'Raspberry Pi Model' in model %}{% set badge='Pi 1' %}{% endif %}
-<article class="screen-card">
+<article class="screen-card" data-device-id="{{ d.id }}">
 <div class="screen-heading"><span class="pi-model" title="{{ model or t('Model onbekend') }}"><svg viewBox="0 0 32 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="3" width="26" height="18" rx="3"/><rect x="11" y="8" width="9" height="8" rx="1"/><path d="M6 7h3m-3 4h3m-3 4h3m14-8h4m-4 5h4M12 3v3m5-3v3m5 11v4"/></svg>{{ badge }}</span><div><h3>{{ d.name }}</h3><p>{{ m.hostname or t('Hostname onbekend') }}</p></div></div>
 <div class="screen-status" data-seen="{{ d.last_seen or '' }}"><span class="dot" aria-hidden="true"></span><span class="seen-label">{{ t('Laatst gezien') }}: <time datetime="{{ d.last_seen or '' }}">{{ t('Nog niet online') }}</time><span class="seen-date muted" style="display:block;font-size:12px"></span></span></div>
 <dl class="screen-facts"><dt>Event</dt><dd>{{ d.event_name or t('Niet toegewezen') }}</dd><dt>{{ t('IP-adres') }}</dt><dd>{{ m.ip or '—' }}</dd><dt>{{ t('Geheugen') }}</dt><dd>{{ m.ram or '—' }}</dd><dt>IPS-monitor</dt><dd>{{ m.monitor_version or '—' }}{% if m.monitor_version and m.monitor_version!=ips_version %}<br><span class="update-note">{{ t('Update beschikbaar') }} · {{ ips_version }}</span>{% endif %}</dd><dt>OS-updates</dt><dd>{{ m.updates or t('Onbekend') }}</dd></dl>
 <details><summary>{{ t('Apparaat en netwerk') }}</summary><dl class="screen-facts"><dt>Model</dt><dd>{{ model or '—' }}</dd><dt>OS</dt><dd>{{ m.os or '—' }} · {{ m.arch or '—' }}</dd><dt>{{ t('Serienummer') }}</dt><dd>{{ m.serial or '—' }}</dd><dt>MAC</dt><dd>{{ m.mac or '—' }}</dd><dt>{{ t('Netwerk') }}</dt><dd>{{ m.network or '—' }}</dd><dt>Server</dt><dd>{{ ips_version }}</dd></dl>{% if d.ssh_password %}<p>SSH · <code>ips</code></p><div class="ssh-login"><input type="password" readonly value="{{ d.ssh_password }}" aria-label="{{ t('SSH-wachtwoord') }}" autocomplete="off"><button type="button" class="secondary" data-show-password>{{ t('Toon / verberg') }}</button></div>{% endif %}</details>
 <form method="post" class="screen-assign">{{ hidden('monitor_assign') }}<input type="hidden" name="target" value="{{ d.id }}"><label>{{ t('Stickernaam') }}<input name="name" value="{{ d.name }}" required></label><label>Event<select name="event_id"><option value="">{{ t('Niet toegewezen') }}</option>{% for e in events %}<option value="{{ e.id }}" {% if e.id==d.event_id %}selected{% endif %}>{{ e.site_name }} / {{ e.name }}</option>{% endfor %}</select></label><button>{{ t('Opslaan') }}</button></form>
-<details><summary>{{ t('Beheeracties') }}{% if d.pending_command %} · {{ t('Actie wacht op apparaat') }}{% endif %}</summary><form method="post">{{ hidden('monitor_command') }}<input type="hidden" name="target" value="{{ d.id }}"><div class="hostname-action"><label>{{ t('Nieuwe hostname') }}<input name="hostname" placeholder="{{ m.hostname or 'ips-display' }}"></label><button name="command" value="hostname" class="secondary">{{ t('Wijzigen') }}</button></div><div class="actions"><button name="command" value="password">{{ t('Nieuw wachtwoord') }}</button><button name="command" value="os_update">{{ t('OS bijwerken') }}</button><button name="command" value="software_update">{{ t('Software bijwerken') }}</button><button name="command" value="reboot">{{ t('Herstarten') }}</button></div></form></details>
+{% set status=d.action_status|default({}, true) %}
+<div class="device-action" style="margin-top:16px;padding:12px;border:1px solid var(--line);border-radius:8px" data-state="{{ status.state or '' }}">
+<strong>{{ t('Laatste actie') }}</strong>
+{% if status %}<p style="margin:6px 0">{{ t({'os_update':'OS bijwerken','software_update':'Software bijwerken','reboot':'Herstarten','hostname':'Hostname','password':'Nieuw wachtwoord'}.get(status.type, status.type)) }} · <strong>{{ t({'queued':'Wacht op apparaat','sent':'Verzonden','running':'Bezig','succeeded':'Geslaagd','failed':'Mislukt','legacy':'Uitvoering niet bevestigd'}.get(status.state, status.state)) }}</strong></p><p style="margin:6px 0;font-size:14px">{{ t(status.message) if status.message else '' }}</p><time class="action-time muted" style="font-size:12px" datetime="{{ status.updated_at }}"></time>{% else %}<p class="muted" style="margin:6px 0">{{ t('Nog geen actie') }}</p>{% endif %}
+</div>
+<details><summary>{{ t('Beheeracties') }}</summary><form method="post">{{ hidden('monitor_command') }}<input type="hidden" name="target" value="{{ d.id }}"><div class="hostname-action"><label>{{ t('Nieuwe hostname') }}<input name="hostname" placeholder="{{ m.hostname or 'ips-display' }}"></label><button name="command" value="hostname" class="secondary">{{ t('Wijzigen') }}</button></div><div class="actions"><button name="command" value="password">{{ t('Nieuw wachtwoord') }}</button><button name="command" value="os_update">{{ t('OS bijwerken') }}</button><button name="command" value="software_update">{{ t('Software bijwerken') }}</button><button name="command" value="reboot">{{ t('Herstarten') }}</button></div></form></details>
 </article>{% else %}<p>{{ t('Nog geen schermen geregistreerd.') }}</p>{% endfor %}</div></section>
 <script>
 (()=>{
 const locale={{ ips_language|tojson }},relative=new Intl.RelativeTimeFormat(locale,{numeric:'auto'});
 function updateSeen(){document.querySelectorAll('[data-seen]').forEach(node=>{const time=node.querySelector('time'),date=new Date(node.dataset.seen);if(!node.dataset.seen||isNaN(date))return;const seconds=Math.max(0,Math.floor((Date.now()-date)/1000));const unit=seconds<60?'second':seconds<3600?'minute':seconds<86400?'hour':'day';const divisor={second:1,minute:60,hour:3600,day:86400}[unit];time.textContent=relative.format(-Math.floor(seconds/divisor),unit);time.title=date.toLocaleString(locale,{dateStyle:'long',timeStyle:'long'});node.querySelector('.seen-date').textContent=date.toLocaleString(locale,{dateStyle:'medium',timeStyle:'short'});node.dataset.online=String(seconds<90)})}
-updateSeen();setInterval(updateSeen,15000);
-document.querySelectorAll('[data-show-password]').forEach(button=>button.addEventListener('click',()=>{const input=button.parentElement.querySelector('input');input.type=input.type==='password'?'text':'password'}));
+function updateActionTimes(){document.querySelectorAll('.action-time[datetime]').forEach(node=>{const date=new Date(node.dateTime);if(!isNaN(date))node.textContent=date.toLocaleString(locale,{dateStyle:'medium',timeStyle:'short'})})}
+updateSeen();updateActionTimes();setInterval(updateSeen,15000);
+const refresh=document.getElementById('screen-refresh'),notice=document.getElementById('screen-refresh-status');
+try{const saved=localStorage.getItem('ips-screen-refresh');if(['5','10','30','60'].includes(saved))refresh.value=saved}catch(_){}
+let timer,busy=false;
+const dirty=new Set();
+document.addEventListener('input',event=>{const card=event.target.closest('.screen-card');if(card)dirty.add(card.dataset.deviceId)});
+async function reloadScreens(){if(busy)return;busy=true;const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),8000);try{
+ const response=await fetch({{ url_for('screens_state')|tojson }},{cache:'no-store',signal:controller.signal});if(!response.ok||response.redirected)throw Error();
+ const page=new DOMParser().parseFromString(await response.text(),'text/html');const grid=document.querySelector('.screen-grid');
+ const previous=new Map([...grid.querySelectorAll('[data-device-id]')].map(card=>[card.dataset.deviceId,card]));
+ for(const card of page.querySelectorAll('[data-device-id]')){const old=previous.get(card.dataset.deviceId);if(old){const focused=old.contains(document.activeElement)?document.activeElement:null;
+  [...card.querySelectorAll('details')].forEach((details,index)=>details.open=old.querySelectorAll('details')[index]?.open||false);
+  if(dirty.has(card.dataset.deviceId)||old.contains(document.activeElement)){const forms=[...old.querySelectorAll('form')];[...card.querySelectorAll('form')].forEach((form,index)=>{if(forms[index])form.replaceWith(forms[index])})}
+  old.replaceWith(card);if(focused?.isConnected)focused.focus({preventScroll:true});previous.delete(card.dataset.deviceId)
+ }else{grid.append(card)}}
+ for(const old of previous.values())old.remove();
+ const empty=grid.querySelector(':scope>p');if(empty&&grid.querySelector('article'))empty.remove();
+ updateSeen();updateActionTimes();notice.textContent={{ t('Bijgewerkt')|tojson }}+' '+new Date().toLocaleTimeString(locale);
+}catch(_){notice.textContent={{ t('Vernieuwen mislukt; opnieuw proberen…')|tojson }}}finally{clearTimeout(timeout);busy=false;timer=setTimeout(reloadScreens,Number(refresh.value)*1000)}}
+refresh.addEventListener('change',()=>{try{localStorage.setItem('ips-screen-refresh',refresh.value)}catch(_){}clearTimeout(timer);timer=setTimeout(reloadScreens,Number(refresh.value)*1000)});
+timer=setTimeout(reloadScreens,Number(refresh.value)*1000);
+
+document.addEventListener('click',event=>{const button=event.target.closest('[data-show-password]');if(!button)return;const input=button.parentElement.querySelector('input');input.type=input.type==='password'?'text':'password'});
 })();
 </script>
