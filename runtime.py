@@ -369,7 +369,7 @@ def install_runtime(app, connect, execute, query, allowed, page):
                 position += max(0, (bridge.now() - player['receivedAt']) / 1000)
             artwork = bridge.artwork_for(current['id']) if known else None
             colors, show_qr = event_layout(bridge.ns['settings'])
-            return jsonify(newYear=new_year_schedule(bridge.ns['settings']), serverTime=bridge.now(), layout=colors, monitorQr=show_qr, online=snapshot['online'], connected=snapshot['connected'],
+            return jsonify(newYear=new_year_schedule(bridge.ns['settings']), serverTime=bridge.now(), layout=colors, monitorQr=show_qr, monitorAnimation=bool(bridge.ns['settings'].get('layout', {}).get('monitor_animation', False)), online=snapshot['online'], connected=snapshot['connected'],
                            title=current.get('title') if known else None,
                            artwork=monitor_artwork(artwork), artworkFallback=artwork,
                            position=position if known else 0,

@@ -114,6 +114,32 @@ class ManagementTests(unittest.TestCase):
         self.client.post(path, headers=headers, json={'ok':True})
         self.assertIn(b'Uitvoering niet bevestigd', self.client.get('/manage/screens-state').data)
 
+    def test_old_software_update_confirmed_by_version(self):
+        from release_info import VERSION
+        device = 'd'*32
+        enrolled = self.client.post('/api/monitor/v1/enroll', json={'id':device}).json
+        headers = {'Authorization':'Bearer '+enrolled['secret']}
+        heartbeat = '/api/monitor/v1/'+device+'/heartbeat'
+        self.client.post(heartbeat, headers=headers, json={'monitor_version':'0.2.17-alpha2'})
+        self.post(self.client, '/manage', action='monitor_command', target=device, command='software_update')
+        self.client.post('/api/monitor/v1/'+device+'/command-result', headers=headers, json={'ok':True})
+        self.client.post(heartbeat, headers=headers, json={'monitor_version':'0.2.17-alpha2'})
+        self.assertIn(b'Uitvoering niet bevestigd', self.client.get('/manage/screens-state').data)
+        self.client.post(heartbeat, headers=headers, json={'monitor_version':VERSION})
+        self.assertIn(b'Geslaagd', self.client.get('/manage/screens-state').data)
+        # A same-version reinstall cannot be confirmed by an unchanged version alone.
+        self.post(self.client, '/manage', action='monitor_command', target=device, command='software_update')
+        self.client.post('/api/monitor/v1/'+device+'/command-result', headers=headers, json={'ok':True})
+        self.client.post(heartbeat, headers=headers, json={'monitor_version':VERSION})
+        self.assertIn(b'Uitvoering niet bevestigd', self.client.get('/manage/screens-state').data)
+        # Existing alpha1 records have no stored target or previous version.
+        import sqlite3, json
+        db=sqlite3.connect(self.config['SQLITE_TEST_PATH'])
+        db.execute('UPDATE monitor_devices SET action_status=? WHERE id=?',
+                   (json.dumps(dict(type='software_update',state='legacy')),device));db.commit();db.close()
+        self.client.post(heartbeat, headers=headers, json={'monitor_version':'0.2.18-alpha1'})
+        self.assertIn(b'Geslaagd', self.client.get('/manage/screens-state').data)
+
     def test_reserved_slug(self):
         self.assertEqual(self.event('api').status_code, 400)
 

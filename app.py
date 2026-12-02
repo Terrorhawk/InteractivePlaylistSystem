@@ -13,7 +13,7 @@ from flask import Flask, abort, g, jsonify, redirect, render_template, request, 
 from i18n import translate
 from layout import COLORS, event_layout, new_year_settings
 from management import mutate
-from release_info import RELEASES_URL, VERSION, available_update
+from release_info import RELEASES_URL, VERSION, available_update, version_key
 from werkzeug.security import check_password_hash, generate_password_hash
 
 RULES = {
@@ -95,7 +95,7 @@ def create_app(config=None):
             event = query('SELECT * FROM events WHERE site_id=? AND slug=?',
                           (g.site['id'], request.view_args['slug']), one=True)
         colors, show_qr = event_layout(json.loads(event['settings']) if event else {})
-        return dict(layout_colors=colors, monitor_qr=show_qr, new_year=new_year_settings(json.loads(event['settings']) if event else {}))
+        return dict(layout_colors=colors, monitor_qr=show_qr, monitor_animation=bool(json.loads(event['settings']).get('layout', {}).get('monitor_animation', False)) if event else False, new_year=new_year_settings(json.loads(event['settings']) if event else {}))
 
     @app.route('/<slug>/layout', methods=['GET', 'POST'])
     def layout_settings(slug):
@@ -185,6 +185,7 @@ def create_app(config=None):
                 except ValueError:
                     abort(400, 'Kies geldige datums en een startmoment voor het doelmoment.')
             settings['layout'] = {**({'new_year_test': settings['layout']['new_year_test']} if settings.get('layout', {}).get('new_year_test') else {}), **colors, 'monitor_qr': request.form.get('monitor_qr') == 'yes',
+                                  'monitor_animation': request.form.get('monitor_animation') == 'yes',
                                   'new_year': dict(enabled=request.form.get('new_year_enabled') == 'yes',
                                                    start=start, minutes=minutes, timezone=timezone, text=countdown_text,
                                                    mode=mode, begins=begins, target=target, greeting=greeting, effect=effect)}
@@ -320,6 +321,16 @@ def create_app(config=None):
         execute(g.db, 'UPDATE monitor_devices SET metadata=? WHERE id=?', (json.dumps(metadata), device_id))
         command = json.loads(device['pending_command']) if device['pending_command'] else None
         status = json.loads(device['action_status'] or '{}')
+        if status.get('type') == 'software_update' and status.get('state') == 'legacy':
+            # Before alpha2 no target was stored; those jobs originated in alpha1.
+            expected = version_key(status.get('target_version') or '0.2.18-alpha1')
+            installed = version_key(metadata['monitor_version'])
+            previous = version_key(status.get('previous_version', ''))
+            if expected and installed and installed >= expected and (not previous or installed > previous):
+                status.update(state='succeeded', message='Software-update bevestigd door geïnstalleerde monitorversie.',
+                              updated_at=datetime.now(timezone.utc).isoformat())
+                execute(g.db, 'UPDATE monitor_devices SET action_status=? WHERE id=? AND action_status=?',
+                        (json.dumps(status), device_id, device['action_status']))
         if command and status.get('state') in ('running', 'succeeded', 'failed'):
             command = None
         elif command and status.get('state') == 'queued':
@@ -464,6 +475,9 @@ def create_app(config=None):
                 payload = {'type': command, 'id': str(uuid.uuid4())}
                 action_status = dict(id=payload['id'], type=command, state='queued',
                                      updated_at=datetime.now(timezone.utc).isoformat(), message='')
+                if command == 'software_update':
+                    action_status['target_version'] = VERSION
+                    action_status['previous_version'] = json.loads(device['metadata'] or '{}').get('monitor_version', '')
                 if command == 'hostname':
                     hostname = request.form.get('hostname','').strip().lower()
                     if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,62}', hostname): abort(400, 'Ongeldige hostname.')

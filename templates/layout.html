@@ -5,7 +5,7 @@
 <title>{{ event.name }} · {{ t('Layoutinstellingen') }}</title>
 {% include 'theme.html' %}
 <style>
-* { box-sizing: border-box; }
+* { box-sizing: border-box; } [hidden] { display:none !important; }
 body { margin: 0; background: var(--ips-background); color: var(--ips-text); font: 16px/1.5 system-ui; }
 main { max-width: 1000px; margin: 32px auto; padding: 0 24px; }
 a { color: var(--ips-accent); }
@@ -24,15 +24,19 @@ button { padding: 14px 20px; border: 0; border-radius: 10px; background: var(--i
 <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="revision" value="{{ event.revision }}">
 <fieldset><legend>{{ t('Monitor') }}</legend>
 <label>{{ t('Toon bezoekers-QR op de monitor') }}<input type="checkbox" name="monitor_qr" value="yes" {% if monitor_qr %}checked{% endif %}></label>
+<label>{{ t('Animeer de monitorachtergrond') }}<input type="checkbox" name="monitor_animation" value="yes" {% if monitor_animation %}checked{% endif %}></label>
+<p>{{ t('Uit: stilstaande lijnen. Aan: bewegende golflijnen en gloed. Voor een Pi 2 adviseren we uit.') }}</p>
 </fieldset>
 <fieldset><legend>{{ t('Countdown en feestweergave') }}</legend>
 <label>{{ t('Countdown inschakelen') }}<input type="checkbox" name="new_year_enabled" value="yes" {% if new_year.enabled %}checked{% endif %}></label>
 <p>{{ t('Na het doelmoment verschijnen de feesttekst en het vuurwerk. Daarna keert de normale monitor terug. De muziek blijft doorspelen, ook tijdens een liveshow.') }}</p>
 <label>{{ t('Planning') }}<select name="new_year_mode"><option value="annual" {% if new_year.mode=='annual' %}selected{% endif %}>{{ t('Jaarlijks oud en nieuw') }}</option><option value="custom" {% if new_year.mode=='custom' %}selected{% endif %}>{{ t('Eigen datum en tijd') }}</option></select></label>
+<div id="custom-countdown-dates" {% if new_year.mode != 'custom' %}hidden{% endif %}>
 <label>{{ t('Start countdown (eigen planning)') }}<input type="datetime-local" name="new_year_begins" value="{{ new_year.begins }}"></label>
 <label>{{ t('Aftellen tot (eigen planning)') }}<input type="datetime-local" name="new_year_target" value="{{ new_year.target }}"></label>
+</div>
 <label>{{ t('Feesttekst na de countdown') }}<input name="new_year_greeting" maxlength="160" value="{{ new_year.greeting }}" required></label>
-<label>{{ t('Vuurwerkeffect') }}<select name="new_year_effect"><option value="light" {% if new_year.effect=='light' %}selected{% endif %}>{{ t('Licht (Pi)') }}</option><option value="original" {% if new_year.effect=='original' %}selected{% endif %}>{{ t('Originele Firework-demo (experimenteel, internet nodig)') }}</option></select></label>
+<label>{{ t('Vuurwerkeffect') }}<select name="new_year_effect"><option value="light" {% if new_year.effect=='light' %}selected{% endif %}>{{ t('Licht (pi friendly)') }}</option><option value="original" {% if new_year.effect=='original' %}selected{% endif %}>{{ t('Zwaar (experiment)') }}</option></select></label>
 <p>{{ t('Het originele effect wordt extern geladen en kan te zwaar zijn voor een Pi 2. Gebruik Test op monitors om het te vergelijken. De lichte variant blijft lokaal beschikbaar.') }}</p>
 <label>{{ t('Tekst boven de countdown') }}<input name="new_year_text" maxlength="160" value="{{ new_year.text }}" placeholder="{{ t('Samen aftellen naar') }}"></label>
 <p>{{ t('Leeg laten voor de standaardtekst. Alleen bij oud en nieuw wordt het jaartal toegevoegd.') }}</p>
@@ -47,4 +51,6 @@ button { padding: 14px 20px; border: 0; border-radius: 10px; background: var(--i
 <label>{{ t(spec[0]) }}<input type="color" name="{{ key }}" value="{{ layout_colors[key] }}" required></label>
 {% endfor %}</div></fieldset>
 <button>{{ t('Opslaan') }}</button>
-</form></main>{% include 'footer.html' %}</body></html>
+</form><script>
+(()=>{const planning=document.querySelector('[name=new_year_mode]'),dates=document.getElementById('custom-countdown-dates');function update(){const custom=planning.value==='custom';dates.hidden=!custom;dates.querySelectorAll('input').forEach(input=>input.required=custom)}planning.addEventListener('change',update);update()})();
+</script></main>{% include 'footer.html' %}</body></html>

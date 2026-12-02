@@ -110,6 +110,16 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(self.post(self.client, '/party/layout', revision=3, action='new_year_test_stop').status_code, 302)
         self.assertFalse(self.client.get('/party/monitor/state').json['newYear']['enabled'])
 
+    def test_monitor_background_animation_toggle(self):
+        from layout import COLORS
+        colors = {key: value[1] for key, value in COLORS.items()}
+        self.assertFalse(self.client.get('/party/monitor/state').json['monitorAnimation'])
+        self.assertEqual(self.post(self.client, '/party/layout', revision=1, monitor_animation='yes', **colors).status_code, 302)
+        self.assertTrue(self.client.get('/party/monitor/state').json['monitorAnimation'])
+        self.assertIn(b'class="monitor-animation"', self.client.get('/party/monitor').data)
+        self.assertEqual(self.post(self.client, '/party/layout', revision=2, **colors).status_code, 302)
+        self.assertFalse(self.client.get('/party/monitor/state').json['monitorAnimation'])
+
     def test_custom_countdown_and_experimental_effect(self):
         from datetime import datetime
         from zoneinfo import ZoneInfo
