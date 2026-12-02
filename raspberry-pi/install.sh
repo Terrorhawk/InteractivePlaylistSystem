@@ -127,7 +127,7 @@ unclutter --timeout 3 --jitter 3 --fork
   while true; do
     /usr/local/bin/ips-chromium --kiosk --hide-scrollbars --noerrdialogs --disable-infobars --no-first-run \
       --disable-translate --disable-notifications --disable-session-crashed-bubble \
-      --disable-dev-shm-usage --disable-gpu --disable-gpu-compositing --disable-gpu-rasterization \
+      --disable-dev-shm-usage \
       --remote-debugging-port=9222 --remote-debugging-address=127.0.0.1 \
       http://127.0.0.1:8765/ >>/home/ips/kiosk.log 2>&1
     rc=$?

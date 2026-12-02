@@ -13,7 +13,7 @@ fieldset { margin: 24px 0; border: 1px solid var(--ips-border); border-radius: 1
 legend { padding: 0 8px; font-weight: 700; }
 .colors { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 20px; }
 label { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-fieldset p { color:var(--ips-muted); } input:not([type=hidden]):not([type=checkbox]):not([type=color]) { max-width:55%; padding:10px; background:var(--ips-background); color:var(--ips-text); border:1px solid var(--ips-input_border); border-radius:8px; font:inherit; } label+label{margin-top:16px} input[type=color] { width: 64px; height: 44px; padding: 3px; border: 1px solid var(--ips-input_border); background: var(--ips-background); }
+fieldset p { color:var(--ips-muted); } input:not([type=hidden]):not([type=checkbox]):not([type=color]) { max-width:55%; padding:10px; background:var(--ips-background); color:var(--ips-text); border:1px solid var(--ips-input_border); border-radius:8px; font:inherit; } select{max-width:55%;padding:10px;background:var(--ips-background);color:var(--ips-text);border:1px solid var(--ips-input_border);border-radius:8px;font:inherit} label+label{margin-top:16px} input[type=color] { width: 64px; height: 44px; padding: 3px; border: 1px solid var(--ips-input_border); background: var(--ips-background); }
 button { padding: 14px 20px; border: 0; border-radius: 10px; background: var(--ips-accent); color: var(--ips-button_text); font: 700 16px system-ui; }
 </style></head>
 <body><main>
@@ -25,13 +25,19 @@ button { padding: 14px 20px; border: 0; border-radius: 10px; background: var(--i
 <fieldset><legend>{{ t('Monitor') }}</legend>
 <label>{{ t('Toon bezoekers-QR op de monitor') }}<input type="checkbox" name="monitor_qr" value="yes" {% if monitor_qr %}checked{% endif %}></label>
 </fieldset>
-<fieldset><legend>{{ t('Nieuwjaar op de monitor') }}</legend>
-<label>{{ t('Jaarlijkse nieuwjaarsweergave inschakelen') }}<input type="checkbox" name="new_year_enabled" value="yes" {% if new_year.enabled %}checked{% endif %}></label>
-<p>{{ t('Op 31 december verschijnt de countdown. Na middernacht volgen HAPPY NEW YEAR en vuurwerk, daarna keert de normale monitor automatisch terug. De muziek blijft doorspelen.') }}</p>
+<fieldset><legend>{{ t('Countdown en feestweergave') }}</legend>
+<label>{{ t('Countdown inschakelen') }}<input type="checkbox" name="new_year_enabled" value="yes" {% if new_year.enabled %}checked{% endif %}></label>
+<p>{{ t('Na het doelmoment verschijnen de feesttekst en het vuurwerk. Daarna keert de normale monitor terug. De muziek blijft doorspelen, ook tijdens een liveshow.') }}</p>
+<label>{{ t('Planning') }}<select name="new_year_mode"><option value="annual" {% if new_year.mode=='annual' %}selected{% endif %}>{{ t('Jaarlijks oud en nieuw') }}</option><option value="custom" {% if new_year.mode=='custom' %}selected{% endif %}>{{ t('Eigen datum en tijd') }}</option></select></label>
+<label>{{ t('Start countdown (eigen planning)') }}<input type="datetime-local" name="new_year_begins" value="{{ new_year.begins }}"></label>
+<label>{{ t('Aftellen tot (eigen planning)') }}<input type="datetime-local" name="new_year_target" value="{{ new_year.target }}"></label>
+<label>{{ t('Feesttekst na de countdown') }}<input name="new_year_greeting" maxlength="160" value="{{ new_year.greeting }}" required></label>
+<label>{{ t('Vuurwerkeffect') }}<select name="new_year_effect"><option value="light" {% if new_year.effect=='light' %}selected{% endif %}>{{ t('Licht (Pi)') }}</option><option value="original" {% if new_year.effect=='original' %}selected{% endif %}>{{ t('Originele Firework-demo (experimenteel, internet nodig)') }}</option></select></label>
+<p>{{ t('Het originele effect wordt extern geladen en kan te zwaar zijn voor een Pi 2. Gebruik Test op monitors om het te vergelijken. De lichte variant blijft lokaal beschikbaar.') }}</p>
 <label>{{ t('Tekst boven de countdown') }}<input name="new_year_text" maxlength="160" value="{{ new_year.text }}" placeholder="{{ t('Samen aftellen naar') }}"></label>
-<p>{{ t('Leeg laten voor de standaardtekst. Het jaartal wordt automatisch toegevoegd.') }}</p>
+<p>{{ t('Leeg laten voor de standaardtekst. Alleen bij oud en nieuw wordt het jaartal toegevoegd.') }}</p>
 <label>{{ t('Starttijd op 31 december') }}<input type="time" name="new_year_start" value="{{ new_year.start }}" required></label>
-<label>{{ t('Duur nieuwjaarswens (minuten)') }}<input type="number" name="new_year_minutes" min="1" max="120" value="{{ new_year.minutes }}" required></label>
+<label>{{ t('Duur feestweergave (minuten)') }}<input type="number" name="new_year_minutes" min="1" max="120" value="{{ new_year.minutes }}" required></label>
 <label>{{ t('Tijdzone') }}<input name="new_year_timezone" value="{{ new_year.timezone }}" placeholder="Europe/Amsterdam" required></label>
 <p>{{ t('Test op alle monitors van dit event: 10 seconden countdown en 30 seconden vuurwerk, ook tijdens een liveshow. De test werkt ook als de jaarlijkse weergave uitstaat. Overige wijzigingen eerst opslaan.') }}</p>
 <div style="display:flex;flex-wrap:wrap;gap:12px"><button name="action" value="new_year_test" formnovalidate>{{ t('Test op monitors') }}</button><button name="action" value="new_year_test_stop" formnovalidate>{{ t('Test stoppen') }}</button></div>

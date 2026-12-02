@@ -39,7 +39,9 @@ def event_layout(settings):
 def new_year_settings(settings):
     saved = settings.get('layout', {}).get('new_year', {})
     return dict(enabled=bool(saved.get('enabled', False)), start=saved.get('start', '23:30'), text=saved.get('text', ''),
-                minutes=saved.get('minutes', 15), timezone=saved.get('timezone', 'Europe/Amsterdam'))
+                minutes=saved.get('minutes', 15), timezone=saved.get('timezone', 'Europe/Amsterdam'),
+                mode=saved.get('mode', 'annual'), begins=saved.get('begins', ''), target=saved.get('target', ''),
+                greeting=saved.get('greeting', 'HAPPY NEW YEAR'), effect=saved.get('effect', 'light'))
 
 
 def new_year_schedule(settings, now=None):
@@ -57,7 +59,14 @@ def new_year_schedule(settings, now=None):
     midnight = datetime(year, 1, 1, tzinfo=zone)
     hour, minute = map(int, config['start'].split(':'))
     start = (midnight - timedelta(days=1)).replace(hour=hour, minute=minute)
+    if config['mode'] == 'custom':
+        if not config['begins'] or not config['target']:
+            return dict(enabled=False)
+        start = datetime.fromisoformat(config['begins']).replace(tzinfo=zone)
+        midnight = datetime.fromisoformat(config['target']).replace(tzinfo=zone)
+        year = midnight.year
     end = midnight + timedelta(minutes=config['minutes'])
     return dict(enabled=config['enabled'], start=start.timestamp()*1000,
                 midnight=midnight.timestamp()*1000, end=end.timestamp()*1000,
-                year=year, timezone=config['timezone'], text=config['text'])
+                year=year, timezone=config['timezone'], text=config['text'], greeting=config['greeting'],
+                effect=config['effect'], showYear=config['mode'] == 'annual')

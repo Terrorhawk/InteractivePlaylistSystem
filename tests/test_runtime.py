@@ -110,6 +110,35 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(self.post(self.client, '/party/layout', revision=3, action='new_year_test_stop').status_code, 302)
         self.assertFalse(self.client.get('/party/monitor/state').json['newYear']['enabled'])
 
+    def test_custom_countdown_and_experimental_effect(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        from layout import COLORS, new_year_schedule
+        import json, sqlite3
+        colors = {key: value[1] for key, value in COLORS.items()}
+        fields = dict(new_year_enabled='yes', new_year_mode='custom',
+                      new_year_begins='2027-05-10T19:30', new_year_target='2027-05-10T20:00',
+                      new_year_greeting='Gefeliciteerd <Nico>!', new_year_text='Nog even wachten',
+                      new_year_effect='original', new_year_minutes='20')
+        self.assertEqual(self.post(self.client, '/party/layout', revision=1, **colors, **fields).status_code, 302)
+        db = sqlite3.connect(self.config['SQLITE_TEST_PATH'])
+        saved = json.loads(db.execute("SELECT settings FROM events WHERE slug='party'").fetchone()[0]); db.close()
+        plan = new_year_schedule(saved, datetime(2027,5,10,19,45,tzinfo=ZoneInfo('Europe/Amsterdam')))
+        self.assertEqual(plan['midnight'], datetime(2027,5,10,20,tzinfo=ZoneInfo('Europe/Amsterdam')).timestamp()*1000)
+        self.assertEqual(plan['end']-plan['midnight'], 20*60000)
+        self.assertEqual(plan['effect'], 'original')
+        self.assertEqual(plan['greeting'], 'Gefeliciteerd <Nico>!')
+        self.assertFalse(plan['showYear'])
+        for overrides in [dict(new_year_target='2027-05-10T19:00'),dict(new_year_target='bad'),
+                          dict(new_year_effect='unknown'),dict(new_year_greeting='x'*161),
+                          dict(new_year_begins='2027-03-28T02:30',new_year_target='2027-03-28T04:00')]:
+            self.assertEqual(self.post(self.client, '/party/layout', revision=2, **colors, **{**fields, **overrides}).status_code, 400)
+        self.assertEqual(self.post(self.client, '/party/layout', revision=2, action='new_year_test').status_code, 302)
+        state = self.client.get('/party/monitor/state').json['newYear']
+        self.assertEqual(state['effect'], 'original')
+        self.assertEqual(state['greeting'], 'Gefeliciteerd <Nico>!')
+        self.assertFalse(state['showYear'])
+
     def test_new_year_settings_and_schedule(self):
         from datetime import datetime
         from zoneinfo import ZoneInfo

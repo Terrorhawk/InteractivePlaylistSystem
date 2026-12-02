@@ -116,13 +116,21 @@ def create_app(config=None):
                 from time import time
                 layout = settings.setdefault('layout', {})
                 if action == 'new_year_test':
-                    stamp = time()*1000
+                    stamp = int(time()*1000)
                     text = request.form.get('new_year_text', new_year_settings(settings)['text']).strip()
                     if len(text) > 160:
                         abort(400, 'Countdowntekst is te lang (maximaal 160 tekens).')
-                    zone = ZoneInfo(new_year_settings(settings)['timezone'])
+                    saved_countdown = new_year_settings(settings)
+                    zone = ZoneInfo(saved_countdown['timezone'])
+                    effect = request.form.get('new_year_effect', saved_countdown['effect'])
+                    if effect not in ('light', 'original'):
+                        abort(400)
+                    greeting = request.form.get('new_year_greeting', saved_countdown['greeting']).strip() or 'HAPPY NEW YEAR'
+                    if len(greeting) > 160:
+                        abort(400)
                     layout['new_year_test'] = dict(enabled=True, start=stamp, midnight=stamp+10000,
-                                                   end=stamp+40000, year=datetime.now(zone).year+1, text=text)
+                                                   end=stamp+40000, year=datetime.now(zone).year+1, text=text,
+                                                   greeting=greeting, effect=effect, showYear=saved_countdown['mode']=='annual')
                 else:
                     layout.pop('new_year_test', None)
                 cursor = execute(g.db, 'UPDATE events SET settings=?,revision=revision+1 WHERE id=? AND revision=?',
@@ -152,9 +160,33 @@ def create_app(config=None):
                 ZoneInfo(timezone)
             except (ValueError, ZoneInfoNotFoundError):
                 abort(400, 'Ongeldige duur of tijdzone.')
+            mode = request.form.get('new_year_mode', 'annual')
+            effect = request.form.get('new_year_effect', 'light')
+            greeting = request.form.get('new_year_greeting', 'HAPPY NEW YEAR').strip() or 'HAPPY NEW YEAR'
+            begins = request.form.get('new_year_begins', '')
+            target = request.form.get('new_year_target', '')
+            if mode not in ('annual', 'custom') or effect not in ('light', 'original') or len(greeting) > 160:
+                abort(400, 'Ongeldige countdowninstellingen.')
+            if mode == 'custom':
+                from datetime import datetime
+                try:
+                    dates = [datetime.strptime(value, '%Y-%m-%dT%H:%M') for value in (begins, target)]
+                    # Reject nonexistent or ambiguous local times around daylight-saving changes.
+                    from datetime import timezone as datetime_timezone
+                    zone = ZoneInfo(timezone)
+                    for date in dates:
+                        if date.replace(tzinfo=zone).astimezone(datetime_timezone.utc).astimezone(zone).replace(tzinfo=None) != date:
+                            raise ValueError()
+                        if date.replace(tzinfo=zone, fold=0).utcoffset() != date.replace(tzinfo=zone, fold=1).utcoffset():
+                            raise ValueError()
+                    if dates[0] >= dates[1]:
+                        raise ValueError()
+                except ValueError:
+                    abort(400, 'Kies geldige datums en een startmoment voor het doelmoment.')
             settings['layout'] = {**({'new_year_test': settings['layout']['new_year_test']} if settings.get('layout', {}).get('new_year_test') else {}), **colors, 'monitor_qr': request.form.get('monitor_qr') == 'yes',
                                   'new_year': dict(enabled=request.form.get('new_year_enabled') == 'yes',
-                                                   start=start, minutes=minutes, timezone=timezone, text=countdown_text)}
+                                                   start=start, minutes=minutes, timezone=timezone, text=countdown_text,
+                                                   mode=mode, begins=begins, target=target, greeting=greeting, effect=effect)}
             cursor = execute(g.db, 'UPDATE events SET settings=?,revision=revision+1 WHERE id=? AND revision=?',
                              (json.dumps(settings), event['id'], request.form.get('revision', '')))
             if cursor.rowcount != 1:

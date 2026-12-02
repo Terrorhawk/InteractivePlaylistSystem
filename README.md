@@ -63,12 +63,11 @@ Open **Screens** in global management to assign registered Pi displays to an eve
 
 Open **Layout settings** from the event administration block to change the event colors and enable or disable the visitor QR on the monitor. The QR opens the visitor page for that event. Changes to monitor colors and QR visibility appear automatically.
 
-Enable **New Year on the monitor** in Layout settings for an annual December 31 countdown. Choose the start time, time zone (default Europe/Amsterdam) and greeting duration (default 15 minutes). At midnight the monitor shows HAPPY NEW YEAR with fireworks, then returns automatically. Playback continues.
+In **Countdown and celebration** under Layout settings, choose annual New Year or a custom start and target date/time for birthdays and other occasions. Set the countdown label, celebration text, time zone and display duration. Test on all event monitors with the test/stop buttons; playback continues during live shows too. The lightweight fireworks run locally. The experimental **Original Firework demo** embeds [tinluuVTL/Firework](https://github.com/tinluuVTL/Firework) from its external demo site, requires internet and may be too heavy for a Pi 2. It loads only during the celebration; choose the lightweight option to return to the local effect.
 
 ## Other installation options
 
 - **Existing MariaDB:** Create a dedicated database and user. Copy `.env.external-db.example` to `.env`, set the database connection values, and run `docker compose -f compose.external-db.yaml up -d --build`.
-- **Portainer:** Build the local image with `docker build -t ips-multisite:0.2.17-alpha2 .`. Use `portainer-stack.yaml` for bundled MariaDB or `portainer-external-db.yaml` for an existing database. Set the corresponding environment variables in the stack.
+- **Portainer:** Build the local image with `docker build -t ips-multisite:0.2.18-alpha1 .`. Use `portainer-stack.yaml` for bundled MariaDB or `portainer-external-db.yaml` for an existing database. Set the corresponding environment variables in the stack.
 
 This is an alpha release intended for testing.
-
