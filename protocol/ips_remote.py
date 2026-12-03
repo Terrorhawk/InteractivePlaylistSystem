@@ -3,19 +3,15 @@
 The SQLite connection is request-local memory, never an on-disk event database.
 """
 import hmac
-import hashlib
 import json
 import math
-import os
 from pathlib import Path
 import re
-import secrets
 import sqlite3
 import threading
 import time
 import uuid
 
-from flask import Blueprint, jsonify, redirect, render_template_string, request, session, url_for
 
 VIDEO = re.compile(r'^[A-Za-z0-9_-]{11}$')
 IDENTIFIER = re.compile(r'^[A-Za-z0-9_-]{1,96}$')
@@ -364,4 +360,3 @@ class Bridge:
             connected=bool(status and self.now()-status['receivedAt']<12000),
             auto=self.get('auto', False), pending=self.pending(), reservation=self.get('reservation'),
             error=self.get('error'), online=self.ns.get('IS_ONLINE', True))
-

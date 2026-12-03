@@ -5,54 +5,73 @@
 <title>{{ event.name }} · {{ t('Layoutinstellingen') }}</title>
 {% include 'theme.html' %}
 <style>
-* { box-sizing: border-box; } [hidden] { display:none !important; }
-body { margin: 0; background: var(--ips-background); color: var(--ips-text); font: 16px/1.5 system-ui; }
-main { max-width: 1000px; margin: 32px auto; padding: 0 24px; }
-a { color: var(--ips-accent); }
-fieldset { margin: 24px 0; border: 1px solid var(--ips-border); border-radius: 16px; padding: 24px; background: var(--ips-panel); }
-legend { padding: 0 8px; font-weight: 700; }
-.colors { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 20px; }
-label { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-fieldset p { color:var(--ips-muted); } input:not([type=hidden]):not([type=checkbox]):not([type=color]) { max-width:55%; padding:10px; background:var(--ips-background); color:var(--ips-text); border:1px solid var(--ips-input_border); border-radius:8px; font:inherit; } select{max-width:55%;padding:10px;background:var(--ips-background);color:var(--ips-text);border:1px solid var(--ips-input_border);border-radius:8px;font:inherit} label+label{margin-top:16px} input[type=color] { width: 64px; height: 44px; padding: 3px; border: 1px solid var(--ips-input_border); background: var(--ips-background); }
-button { padding: 14px 20px; border: 0; border-radius: 10px; background: var(--ips-accent); color: var(--ips-button_text); font: 700 16px system-ui; }
+*{box-sizing:border-box}[hidden]{display:none!important}html{scroll-padding-top:90px}body{margin:0;background:var(--ips-background);color:var(--ips-text);font:16px/1.5 system-ui,sans-serif}a{color:var(--ips-accent)}main{max-width:1160px;margin:32px auto;padding:0 24px}h1{font-size:clamp(28px,4vw,40px);line-height:1.15;letter-spacing:-1px;margin:14px 0 8px}h2{font-size:22px;margin:0}h3{font-size:15px;margin:24px 0 10px}.intro,p,small{color:var(--ips-muted)}p{margin:12px 0}.event-name{color:var(--ips-accent);font-weight:650}.section-nav{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px;padding:12px 0;background:var(--ips-background);margin:22px 0}.section-nav a{border:1px solid var(--ips-border);border-radius:24px;padding:8px 15px;color:var(--ips-text);text-decoration:none;font-size:14px}.section-nav a:hover,.section-nav a:focus-visible{border-color:var(--ips-accent);color:var(--ips-accent)}.card{min-width:0;padding:24px;border:1px solid var(--ips-border);border-radius:20px;background:var(--ips-panel);margin-bottom:20px}.card-heading{display:flex;align-items:center;gap:12px;margin-bottom:18px}.section-number{display:grid;place-items:center;width:34px;height:34px;flex-shrink:0;border-radius:10px;background:var(--ips-accent_11);color:var(--ips-accent);font-size:13px;font-weight:800}.settings-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}.settings-grid .card{margin-bottom:20px}.field,label:not(.effect-choice){display:flex;justify-content:space-between;align-items:center;gap:16px}label+label{margin-top:16px}input,select,button{font:inherit}input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=color]),select{width:55%;min-width:0;padding:11px 12px;color:var(--ips-text);background:var(--ips-background);border:1px solid var(--ips-input_border);border-radius:10px}input[type=checkbox]{width:20px;height:20px;accent-color:var(--ips-accent);flex-shrink:0}input:focus-visible,select:focus-visible,summary:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--ips-accent);outline-offset:3px}.toggle{border:1px solid var(--ips-border);border-radius:12px;padding:14px 16px}.effect-choices{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:18px 0}.effect-choice{position:relative;display:flex;align-items:flex-start;gap:14px;border:1px solid var(--ips-border);border-radius:16px;padding:20px;cursor:pointer;margin:0}.effect-choice:has(input:checked){border-color:var(--ips-accent);background:var(--ips-accent_11)}.effect-choice input{width:20px;height:20px;margin:4px 0 0;accent-color:var(--ips-accent);flex-shrink:0}.effect-choice strong{display:block;margin-bottom:5px}.effect-choice small{display:block;font-size:13px}.effect-panel{border:1px solid var(--ips-border);border-radius:16px;margin:12px 0;overflow:hidden}.effect-panel[data-active=true]{border-color:var(--ips-accent_66)}.effect-panel summary{display:flex;align-items:center;justify-content:space-between;gap:16px;list-style:none;padding:18px 20px;cursor:pointer}.effect-panel summary::-webkit-details-marker{display:none}.effect-panel summary strong{display:block}.effect-panel summary small{display:block;margin-top:3px;font-size:13px}.disclosure-action{display:flex;align-items:center;gap:10px;border:1px solid var(--ips-border);padding:8px 12px;border-radius:10px;font-size:13px;white-space:nowrap;color:var(--ips-accent)}.disclosure-action:after{content:'+';font-size:20px;line-height:1}.effect-panel[open] .disclosure-action:after{content:'−'}.when-open{display:none}.effect-panel[open] .when-open{display:inline}.effect-panel[open] .when-closed{display:none}.tuning-body{border-top:1px solid var(--ips-border);padding:0 20px 20px}.tuning-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.tuning-grid label{display:flex!important;flex-direction:column;align-items:stretch!important;gap:10px;padding:14px;border-radius:12px;background:var(--ips-background);border:1px solid var(--ips-border);margin:0!important;font-size:14px}.tuning-grid input{width:100%!important;background:var(--ips-panel)!important;font-size:18px!important;font-weight:650}.tuning-grid small{font-size:12px}.test-panel{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:20px;border:1px dashed var(--ips-accent_66);border-radius:14px;margin-top:24px}.test-panel p{font-size:14px;margin-bottom:0}.actions{display:flex;flex-wrap:wrap;gap:10px;flex-shrink:0}button{border:0;border-radius:11px;padding:12px 18px;font-weight:700;cursor:pointer;background:var(--ips-accent);color:var(--ips-button_text)}button.secondary{border:1px solid var(--ips-border);background:var(--ips-secondary);color:var(--ips-text)}.save-bar{position:sticky;bottom:12px;z-index:4;display:flex;justify-content:space-between;align-items:center;gap:16px;border:1px solid var(--ips-border);border-radius:16px;padding:16px 20px;background:var(--ips-panel)}.save-bar p{margin:0;font-size:14px}.colors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.colors label{padding:10px 12px;border:1px solid var(--ips-border);border-radius:12px;margin:0!important;font-size:14px}.colors input{width:44px;height:36px;border:0;padding:0;flex-shrink:0;background:transparent}.notice{border-left:3px solid var(--ips-accent);padding:14px 18px;background:var(--ips-panel)}
+@media(max-width:800px){.settings-grid{grid-template-columns:1fr;gap:0}.tuning-grid,.colors{grid-template-columns:repeat(2,minmax(0,1fr))}.test-panel{align-items:flex-start;flex-direction:column}.section-nav{gap:6px}.section-nav a{padding:7px 11px}}
+@media(max-width:520px){main{padding:0 16px;margin:20px auto}.card{padding:18px;border-radius:16px}.effect-choices{grid-template-columns:1fr}.effect-panel summary{padding:16px;align-items:flex-start;flex-direction:column;gap:12px}.disclosure-action{justify-content:space-between;width:100%}.tuning-body{padding:0 12px 16px}.tuning-grid{grid-template-columns:1fr 1fr;gap:8px}.tuning-grid label{padding:10px;font-size:13px}.tuning-grid input{font-size:16px!important}.colors{grid-template-columns:1fr}.settings-grid label:not(.toggle){align-items:stretch;flex-direction:column;gap:8px}.settings-grid input:not([type=checkbox]),.settings-grid select{width:100%!important}.save-bar{padding:12px;bottom:8px}.save-bar p{font-size:12px}.save-bar button{padding:12px}.card-heading{gap:10px}h2{font-size:20px}}
 </style></head>
 <body><main>
 <a href="/{{ event.slug }}/music">← {{ t('Playerbediening') }}</a>
-<h1>{{ t('Layoutinstellingen') }} · {{ event.name }}</h1>
-{% if request.args.get('test') == 'started' %}<p role="status">{{ t('Test gestart: 10 seconden countdown en 30 seconden vuurwerk op alle monitors van dit event.') }}</p>{% elif request.args.get('test') == 'stopped' %}<p role="status">{{ t('Monitortest gestopt.') }}</p>{% endif %}
+<h1>{{ t('Layoutinstellingen') }}</h1><div class="event-name">{{ event.name }}</div>
+<p class="intro">{{ t('Geef je monitor een eigen uitstraling. Stel de planning, teksten en effecten per event in.') }}</p>
+<nav class="section-nav" aria-label="{{ t('Layoutinstellingen') }}">
+{% for anchor, label in [('display','Monitor'),('schedule','Planning'),('wording','Teksten'),('effects','Vuurwerk'),('palette','Kleuren')] %}<a href="#{{ anchor }}">{{ t(label) }}</a>{% endfor %}
+</nav>
+{% if request.args.get('test') == 'started' %}<p class="notice" role="status">{{ t('Test gestart: 10 seconden countdown en 30 seconden vuurwerk op alle monitors van dit event.') }}</p>{% elif request.args.get('test') == 'stopped' %}<p class="notice" role="status">{{ t('Monitortest gestopt.') }}</p>{% endif %}
 <form method="post">
 <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="revision" value="{{ event.revision }}">
-<fieldset><legend>{{ t('Monitor') }}</legend>
-<label>{{ t('Toon bezoekers-QR op de monitor') }}<input type="checkbox" name="monitor_qr" value="yes" {% if monitor_qr %}checked{% endif %}></label>
-<label>{{ t('Animeer de monitorachtergrond') }}<input type="checkbox" name="monitor_animation" value="yes" {% if monitor_animation %}checked{% endif %}></label>
-<p>{{ t('Uit: stilstaande lijnen. Aan: bewegende golflijnen en gloed. Voor een Pi 2 adviseren we uit.') }}</p>
-</fieldset>
-<fieldset><legend>{{ t('Countdown en feestweergave') }}</legend>
-<label>{{ t('Countdown inschakelen') }}<input type="checkbox" name="new_year_enabled" value="yes" {% if new_year.enabled %}checked{% endif %}></label>
+<section class="card" id="display" aria-labelledby="display-heading"><div class="card-heading"><span class="section-number">01</span><h2 id="display-heading">{{ t('Monitor') }}</h2></div>
+<label class="toggle">{{ t('Toon bezoekers-QR op de monitor') }}<input type="checkbox" name="monitor_qr" value="yes" {% if monitor_qr %}checked{% endif %}></label>
+<label>{{ t('Waveform-achtergrond') }}<select name="monitor_background"><option value="static" {% if monitor_background == 'static' %}selected{% endif %}>{{ t('Stilstaand') }}</option><option value="drift" {% if monitor_background == 'drift' %}selected{% endif %}>{{ t('Langzaam naar rechts') }}</option><option value="color" {% if monitor_background == 'color' %}selected{% endif %}>{{ t('Alleen kleurwisseling') }}</option></select></label>
+<p>{{ t('Een decoratieve waveform, onafhankelijk van de muziek. Stilstaand is de rustigste keuze voor een Pi. De tweede kleur stel je in bij Kleuren.') }}</p>
+</section><div class="settings-grid"><section class="card" id="schedule" aria-labelledby="schedule-heading"><div class="card-heading"><span class="section-number">02</span><h2 id="schedule-heading">{{ t('Planning') }}</h2></div>
+<label class="toggle">{{ t('Countdown inschakelen') }}<input type="checkbox" name="new_year_enabled" value="yes" {% if new_year.enabled %}checked{% endif %}></label>
 <p>{{ t('Na het doelmoment verschijnen de feesttekst en het vuurwerk. Daarna keert de normale monitor terug. De muziek blijft doorspelen, ook tijdens een liveshow.') }}</p>
 <label>{{ t('Planning') }}<select name="new_year_mode"><option value="annual" {% if new_year.mode=='annual' %}selected{% endif %}>{{ t('Jaarlijks oud en nieuw') }}</option><option value="custom" {% if new_year.mode=='custom' %}selected{% endif %}>{{ t('Eigen datum en tijd') }}</option></select></label>
 <div id="custom-countdown-dates" {% if new_year.mode != 'custom' %}hidden{% endif %}>
 <label>{{ t('Start countdown (eigen planning)') }}<input type="datetime-local" name="new_year_begins" value="{{ new_year.begins }}"></label>
 <label>{{ t('Aftellen tot (eigen planning)') }}<input type="datetime-local" name="new_year_target" value="{{ new_year.target }}"></label>
 </div>
+<label id="annual-countdown-start" {% if new_year.mode == 'custom' %}hidden{% endif %}>{{ t('Starttijd op 31 december') }}<input type="time" name="new_year_start" value="{{ new_year.start }}" required></label>
+<label>{{ t('Duur feestweergave (minuten)') }}<input type="number" name="new_year_minutes" min="1" max="120" value="{{ new_year.minutes }}" required></label>
+<label>{{ t('Tijdzone') }}<input name="new_year_timezone" value="{{ new_year.timezone }}" placeholder="Europe/Amsterdam" required></label>
+</section><section class="card" id="wording" aria-labelledby="wording-heading"><div class="card-heading"><span class="section-number">03</span><h2 id="wording-heading">{{ t('Teksten') }}</h2></div>
+<label>{{ t('Tekst boven de countdown') }}<input name="new_year_text" maxlength="160" value="{{ new_year.text }}" placeholder="{{ t('Samen aftellen naar') }}"></label>
+<p>{{ t('Leeg laten voor de standaardtekst. Alleen bij oud en nieuw wordt het jaartal toegevoegd.') }}</p>
 <label>{{ t('Feesttekst na de countdown') }}<input name="new_year_greeting" maxlength="160" value="{{ new_year.greeting }}" required></label>
 <label>{{ t('Tweede regel feesttekst') }}<input name="new_year_subtitle" maxlength="160" value="{{ new_year.subtitle if new_year.subtitle is not none else '{year}' if new_year.mode == 'annual' else '' }}"></label>
 <p>{{ t('Leeg laten om de tweede regel te verbergen. Gebruik {year} voor het automatische jaartal.') }}</p>
-<label>{{ t('Vuurwerkeffect') }}<select name="new_year_effect"><option value="light" {% if new_year.effect=='light' %}selected{% endif %}>{{ t('Licht (pi friendly)') }}</option><option value="original" {% if new_year.effect=='original' %}selected{% endif %}>{{ t('Zwaar (experiment)') }}</option></select></label>
-<p>{{ t('Het originele effect wordt extern geladen en kan te zwaar zijn voor een Pi 2. Gebruik Test op monitors om het te vergelijken. De lichte variant blijft lokaal beschikbaar.') }}</p>
-<label>{{ t('Tekst boven de countdown') }}<input name="new_year_text" maxlength="160" value="{{ new_year.text }}" placeholder="{{ t('Samen aftellen naar') }}"></label>
-<p>{{ t('Leeg laten voor de standaardtekst. Alleen bij oud en nieuw wordt het jaartal toegevoegd.') }}</p>
-<label>{{ t('Starttijd op 31 december') }}<input type="time" name="new_year_start" value="{{ new_year.start }}" required></label>
-<label>{{ t('Duur feestweergave (minuten)') }}<input type="number" name="new_year_minutes" min="1" max="120" value="{{ new_year.minutes }}" required></label>
-<label>{{ t('Tijdzone') }}<input name="new_year_timezone" value="{{ new_year.timezone }}" placeholder="Europe/Amsterdam" required></label>
-<p>{{ t('Test op alle monitors van dit event: 10 seconden countdown en 30 seconden vuurwerk, ook tijdens een liveshow. De test werkt ook als de jaarlijkse weergave uitstaat. Overige wijzigingen eerst opslaan.') }}</p>
-<div style="display:flex;flex-wrap:wrap;gap:12px"><button name="action" value="new_year_test" formnovalidate>{{ t('Test op monitors') }}</button><button name="action" value="new_year_test_stop" formnovalidate>{{ t('Test stoppen') }}</button></div>
-</fieldset>
-<fieldset><legend>{{ t('Kleuren') }}</legend><div class="colors">
+</section></div>
+<section class="card" id="effects" aria-labelledby="effects-heading"><div class="card-heading"><span class="section-number">04</span><h2 id="effects-heading">{{ t('Vuurwerk') }}</h2></div>
+<p>{{ t('Kies een effect en pas de instellingen aan. Beide effecten draaien lokaal.') }}</p>
+<div class="effect-choices" role="group" aria-label="{{ t('Vuurwerkeffect') }}">
+{% for mode, title, description in [('light','Licht (pi friendly)','Kleurrijke explosies met een lage belasting.'),('original','Vuurpijlen (experiment)','Opstijgende vuurpijlen met lichtsporen en explosies.')] %}
+<label class="effect-choice"><input type="radio" name="new_year_effect" value="{{ mode }}" {% if new_year.effect == mode %}checked{% endif %}><span><strong>{{ t(title) }}</strong><small>{{ t(description) }}</small></span></label>
+{% endfor %}</div>
+{% for mode, title in [('light','Licht (pi friendly)'),('original','Vuurpijlen (experiment)')] %}
+<details class="effect-panel" data-effect="{{ mode }}" data-active="{{ 'true' if new_year.effect == mode else 'false' }}" {% if new_year.effect == mode %}open{% endif %}>
+<summary><span><strong>{{ t(title) }}</strong><small>{{ t('Formaat, ritme en prestaties') }}</small></span><span class="disclosure-action"><span class="when-closed">{{ t('Instellingen openen') }}</span><span class="when-open">{{ t('Instellingen sluiten') }}</span></span></summary>
+<div class="tuning-body">
+{% for group, keys, hint in [('Formaat',['explosion_size','rocket_size'],'100% is het standaardformaat. Vergroot de explosie of de vuurpijl afzonderlijk.'),('Vonken',['spark_size','spark_brightness','particles'],'Maak vonken groter of helderder. Een hogere helderheid houdt ze langer fel voordat ze uitdoven.'),('Ritme',['max_rockets','interval'],'Bepaal hoe vol en hoe levendig het vuurwerk wordt.'),('Prestaties',['fps','scale','max_particles'],'Lagere waarden vragen minder van je scherm. Test op de Pi met de standaardinstellingen.')] %}
+<h3>{{ t(group) }}</h3><p><small>{{ t(hint) }}</small></p><div class="tuning-grid">
+{% for key in keys if key != 'rocket_size' or mode == 'original' %}{% set spec = firework_fields[key] %}
+<label><span>{{ t(spec[0]) }}</span><input type="number" name="fireworks_{{ mode }}_{{ key }}" min="{{ spec[1] }}" max="{{ spec[2] }}" value="{{ new_year.fireworks[mode][key] }}" required><small>{{ spec[1] }} – {{ spec[2] }}</small></label>
+{% endfor %}</div>{% endfor %}</div></details>
+{% endfor %}
+<div class="test-panel"><div><strong>{{ t('Bekijk het op je monitors') }}</strong><p>{{ t('10 seconden countdown, daarna 30 seconden vuurwerk. De ingevulde vuurwerkinstellingen worden direct gebruikt. Sla andere wijzigingen eerst op.') }}</p></div><div class="actions"><button name="action" value="new_year_test" formnovalidate>{{ t('Test op monitors') }}</button><button class="secondary" name="action" value="new_year_test_stop" formnovalidate>{{ t('Test stoppen') }}</button></div></div>
+</section>
+<section class="card" id="palette" aria-labelledby="palette-heading"><div class="card-heading"><span class="section-number">05</span><h2 id="palette-heading">{{ t('Kleuren') }}</h2></div><div class="colors">
 {% for key, spec in color_settings.items() %}
 <label>{{ t(spec[0]) }}<input type="color" name="{{ key }}" value="{{ layout_colors[key] }}" required></label>
-{% endfor %}</div></fieldset>
-<button>{{ t('Opslaan') }}</button>
+{% endfor %}</div></section>
+<div class="save-bar"><p>{{ t('Sla je instellingen op om ze voor dit event te bewaren.') }}</p><button>{{ t('Instellingen opslaan') }}</button></div>
 </form><script>
-(()=>{const planning=document.querySelector('[name=new_year_mode]'),dates=document.getElementById('custom-countdown-dates');function update(){const custom=planning.value==='custom';dates.hidden=!custom;dates.querySelectorAll('input').forEach(input=>input.required=custom)}planning.addEventListener('change',update);update()})();
+(()=>{
+ const planning=document.querySelector('[name=new_year_mode]'),dates=document.getElementById('custom-countdown-dates'),annual=document.getElementById('annual-countdown-start');
+ function updatePlanning(){const custom=planning.value==='custom';dates.hidden=!custom;annual.hidden=custom;dates.querySelectorAll('input').forEach(input=>input.required=custom)}
+ planning.addEventListener('change',updatePlanning);updatePlanning();
+ document.querySelectorAll('[name=new_year_effect]').forEach(radio=>radio.addEventListener('change',()=>{
+  document.querySelectorAll('.effect-panel').forEach(panel=>{const selected=panel.dataset.effect===radio.value;panel.dataset.active=String(selected);panel.open=selected});
+ }));
+ document.querySelector('form').addEventListener('invalid',event=>{const panel=event.target.closest('details');if(panel)panel.open=true},true);
+})();
 </script></main>{% include 'footer.html' %}</body></html>

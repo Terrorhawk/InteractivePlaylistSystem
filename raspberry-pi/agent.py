@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-import hashlib, json, os, secrets, subprocess, threading, time, platform, socket, re, shutil
+import json, os, secrets, subprocess, threading, time, platform, socket, re, shutil, logging
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 import urllib.request, urllib.error
 
-ROOT=Path('/var/lib/ips-monitor'); ROOT.mkdir(parents=True,exist_ok=True)
-STATE=ROOT/'state.json'; SERVER=os.environ['SERVER_URL'].rstrip('/')
+ROOT=Path('/var/lib/ips-monitor')
+STATE=ROOT/'state.json'; SERVER=''; ID=''
 SETUP_PASS=os.environ.get('SETUP_PASSWORD','ips-screen-setup')
+NETWORK_STARTUP_GRACE=30
+
+logging.basicConfig(level=logging.INFO,format='%(asctime)s %(levelname)s %(message)s')
 
 def machine_id():
  p=Path('/etc/machine-id')
@@ -15,18 +18,16 @@ def machine_id():
  if len(value)<32:
   value=secrets.token_hex(16); p.write_text(value+'\n')
  return value
-ID=machine_id()
 def ensure_user():
  if os.geteuid()!=0:return
  if subprocess.run(['id','ips'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode:
   subprocess.run(['useradd','-m','-s','/bin/bash','-G','sudo','ips'],check=True)
- if not ROOT.joinpath('ssh-password').exists():
+ if not ROOT.joinpath('ssh-password').exists() and not load().get('secret'):
   words=('pizza','auto','doos','weer','fiets','appel','maan','stoel','water','koffie','groen','zon','boek','raam','brood','kat')
   password='-'.join(secrets.choice(words) for _ in range(4))
   subprocess.run(['chpasswd'],input='ips:'+password,text=True,check=True)
   ROOT.joinpath('ssh-password').write_text(password); ROOT.joinpath('ssh-password').chmod(0o600)
  subprocess.run(['usermod','-aG','sudo','ips'],check=False)
-ensure_user()
 def load():
  try:return json.loads(STATE.read_text())
  except Exception:return {}
@@ -39,6 +40,16 @@ def connected():
 def command(args, timeout=30):
  try:return subprocess.run(args,capture_output=True,text=True,timeout=timeout).stdout.strip()
  except Exception:return ''
+
+def network_link_active():
+ try:
+  result=subprocess.run(['nmcli','-t','--escape','no','-f','TYPE,STATE','device','status'],capture_output=True,text=True,timeout=3)
+  for row in result.stdout.splitlines():
+   fields=row.split(':',1)
+   if len(fields)!=2 or fields[0] not in ('wifi','ethernet'):continue
+   if fields[1].strip().lower().startswith(('connecting','connected')):return True
+ except Exception:pass
+ return False
 def metadata():
  iface=command(['sh','-c','ip route get 1.1.1.1 | sed -n "s/.* dev \\([^ ]*\\).*/\\1/p"'])
  ip=command(['sh','-c',f"ip -4 -o addr show {iface} 2>/dev/null | awk '{{print $4}}' | cut -d/ -f1 | head -1"]) if iface else ''
@@ -147,9 +158,13 @@ def navigate_browser(url):
   return True
  except Exception:return False
 def poll():
+ startup_deadline=time.monotonic()+NETWORK_STARTUP_GRACE
+ state=load()
+ if state.pop('wifi_setup',None) is not None:save(state)
  while True:
   state=load()
   if connected():
+   if state.pop('wifi_setup',None) is not None:save(state)
    try:
     if not state.get('secret'):
      pw=ROOT/'ssh-password'
@@ -173,7 +188,8 @@ def poll():
      save(state)
      navigate_browser(new_url)
    except Exception: pass
-  elif not state.get('wifi_setup'):
+  elif not state.get('wifi_setup') and time.monotonic()>=startup_deadline and not network_link_active():
+   logging.info('No network link after startup grace period; starting Wi-Fi setup hotspot')
    threading.Thread(target=start_ap,daemon=True).start(); state['wifi_setup']=True; save(state)
   time.sleep(15)
 
@@ -195,5 +211,14 @@ class Handler(BaseHTTPRequestHandler):
    self.send_response(200); self.end_headers(); self.wfile.write('Verbonden. Je kunt dit venster sluiten.'.encode())
   except Exception:self.send_error(400,'Wi-Fi aanmelden mislukt')
  def log_message(self,*a):pass
-threading.Thread(target=poll,daemon=True).start()
-HTTPServer(('0.0.0.0',8766),Handler).serve_forever()
+def main():
+ global SERVER, ID
+ ROOT.mkdir(parents=True,exist_ok=True)
+ SERVER=os.environ['SERVER_URL'].rstrip('/')
+ ID=machine_id()
+ ensure_user()
+ threading.Thread(target=poll,daemon=True).start()
+ HTTPServer(('0.0.0.0',8766),Handler).serve_forever()
+
+if __name__=='__main__':
+ main()

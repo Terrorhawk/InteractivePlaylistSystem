@@ -10,15 +10,15 @@
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   body { margin: 0; isolation: isolate; background: radial-gradient(ellipse at 10% 20%, var(--ips-glow_11), transparent 65%), var(--ips-background); }
-  .monitor-waves { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; overflow: hidden; color: var(--ips-accent); opacity: .2; }
-  .monitor-waves g { fill: none; stroke: currentColor; stroke-width: 1.5; }
-  .monitor-waves .wave-back { color: var(--ips-glow); stroke-width: 2; }
-  .monitor-animation .monitor-waves g { animation: monitor-wave-drift 18s ease-in-out infinite alternate; }
-  .monitor-animation .monitor-waves .wave-back { animation-duration:25s; animation-direction:alternate-reverse; }
-  .monitor-animation .now::before { animation:monitor-glow 12s ease-in-out infinite alternate; }
-  @keyframes monitor-wave-drift { from { transform:translateY(-18px) scaleY(.97); } to { transform:translateY(18px) scaleY(1.03); } }
-  @keyframes monitor-glow { from { transform:translate(-5%,4%);opacity:.45; } to { transform:translate(7%,-5%);opacity:.9; } }
-  @media(prefers-reduced-motion:reduce) { .monitor-animation .monitor-waves g,.monitor-animation .now::before { animation:none; } }
+  .monitor-waves { position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;overflow:hidden;color:var(--ips-accent); }
+  .waveform-track { transform-box:view-box; }
+  .waveform-tint { color:var(--ips-waveform_secondary);opacity:0; }
+  [data-monitor-background="drift"] .waveform-track { animation:monitor-wave-right 75s linear infinite; }
+  [data-monitor-background="color"] .waveform-tint { animation:monitor-wave-color 24s ease-in-out infinite; }
+  @keyframes monitor-wave-right { from { transform:translateX(0); } to { transform:translateX(100%); } }
+  @keyframes monitor-wave-color { 0%,100% { opacity:0; } 50% { opacity:1; } }
+  .monitor-hidden .monitor-waves g,.monitor-celebrating .monitor-waves g { animation-play-state:paused; }
+  @media(prefers-reduced-motion:reduce) { .monitor-waves g { animation:none!important; } }
   .screen { height: 100vh; height: 100dvh; padding: clamp(12px, 2.5vh, 40px); display: grid;
     grid-template-columns: minmax(0, .9fr) minmax(0, 1.15fr); grid-template-rows: auto minmax(0, 1fr) auto;
     gap: clamp(12px, 2vh, 32px); }
@@ -57,6 +57,9 @@
   li:last-child { border: 0; }
   .song { overflow-wrap: anywhere; font-size: clamp(16px, min(2vw, 3.8vh), 42px);
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .song { display:block; }
+  .song-title { display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden; }
+  .song-artist { display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;color:var(--ips-muted);font-size:clamp(14px,1.3vw,26px);font-weight:400;margin-top:4px; }
   .duration, .score { text-align: right; font-variant-numeric: tabular-nums; font-size: clamp(16px, 2vw, 40px); font-weight: 700; }
   .unit { display: block; color: var(--ips-muted); font-size: clamp(11px, 1vw, 20px); font-weight: 400; }
   .empty { margin-top: 1rem; }
@@ -65,12 +68,8 @@
   @media (max-width: 650px) and (orientation: portrait) { .screen { height: auto; min-height: 100dvh; grid-template-columns: 1fr; grid-template-rows: auto auto minmax(300px, 1fr) auto; } .now { min-height: 400px; } }
 </style>
 </head>
-<body{% if monitor_animation %} class="monitor-animation"{% endif %}>
-<svg class="monitor-waves" viewBox="0 0 1600 900" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-  <defs><path id="monitor-wave" d="M-100 400 C200 100 400 750 800 430 S1300 120 1700 480"/></defs>
-  <g><use href="#monitor-wave" transform="translate(0,-240)"/><use href="#monitor-wave" transform="translate(0,-170)"/><use href="#monitor-wave" transform="translate(0,-100)"/><use href="#monitor-wave" transform="translate(0,-30)"/><use href="#monitor-wave" transform="translate(0,40)"/><use href="#monitor-wave" transform="translate(0,110)"/><use href="#monitor-wave" transform="translate(0,180)"/><use href="#monitor-wave" transform="translate(0,250)"/></g>
-  <g class="wave-back"><use href="#monitor-wave" transform="translate(0,-200)"/><use href="#monitor-wave" transform="translate(0,-60)"/><use href="#monitor-wave" transform="translate(0,80)"/><use href="#monitor-wave" transform="translate(0,220)"/></g>
-</svg>
+<body{% if monitor_animation %} class="monitor-animation"{% endif %} data-monitor-background="{{ monitor_background }}">
+{% include 'monitor_waveforms.html' %}
 <div id="message" role="status">{{ t('Monitor laden…') }}</div>
 <main class="screen" id="screen" hidden>
   <header><strong>{{ event_name }}</strong><span class="muted">Jukebox</span></header>
@@ -92,166 +91,7 @@
   </section>
 {% include 'footer.html' %}</main>
 {% include 'new_year.html' %}
-<script>
-const endpoint = {{ url_for('state', slug=slug, monitor=True)|tojson }};
-const byId = id => document.getElementById(id);
-let state = null;
-let received = 0;
-let lastList = '';
-let artworkUrl = null;
-
-function showArtwork(url, fallback) {
-  if (url === artworkUrl) return;
-  artworkUrl = url;
-  const container = byId('artwork');
-  container.hidden = true;
-  container.replaceChildren();
-  byId('now').classList.remove('has-artwork');
-  if (!url) return;
-
-  const image = document.createElement('img');
-  image.alt = '';
-  image.referrerPolicy = 'no-referrer';
-  image.addEventListener('load', () => {
-    if (!container.contains(image)) return;
-    if (image.naturalWidth <= 120 && fallback && fallback !== image.src) {
-      image.src = fallback;
-      fallback = null;
-      return;
-    }
-    container.hidden = false;
-    byId('now').classList.add('has-artwork');
-  });
-  image.addEventListener('error', () => {
-    if (!container.contains(image)) return;
-    if (fallback && fallback !== image.src) {
-      image.src = fallback;
-      fallback = null;
-    } else {
-      container.hidden = true;
-      byId('now').classList.remove('has-artwork');
-      image.remove();
-    }
-  });
-  container.append(image);
-  image.src = url;
-}
-
-function formatTime(value) {
-  if (!Number.isFinite(value) || value < 0) return '—';
-  const seconds = Math.floor(value);
-  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
-}
-
-function cell(className, text, label) {
-  const node = document.createElement('span');
-  node.className = className;
-  node.textContent = text;
-  if (label) {
-    const unit = document.createElement('span');
-    unit.className = 'unit';
-    unit.textContent = label;
-    node.append(unit);
-  }
-  return node;
-}
-
-function render() {
-  const clockNow = state?.serverTime ? state.serverTime + (performance.now() - received) : Date.now();
-  document.body.classList.toggle('monitor-animation', !!state?.monitorAnimation);
-  celebration(state?.newYear, clockNow);
-  if (!state || state.offline) return;
-  if (state.layout) {
-    for (const [key,value] of Object.entries(state.layout)) {
-      document.documentElement.style.setProperty('--ips-'+key,value);
-      for (const alpha of ['11','66','80','e6']) document.documentElement.style.setProperty('--ips-'+key+'_'+alpha,value+alpha);
-    }
-  }
-  byId('visitor-vote').hidden = !state.monitorQr;
-  const qrUrl = {{ url_for('visitor_qr', slug=slug)|tojson }} + '?scheme=' + location.protocol.slice(0,-1) + '&fg=' + encodeURIComponent(state.layout.qr_foreground) + '&bg=' + encodeURIComponent(state.layout.qr_background);
-  if (state.monitorQr && byId('vote-qr').getAttribute('src') !== qrUrl) byId('vote-qr').src = qrUrl;
-  const active = state.online && state.connected && state.playing;
-  showArtwork(active ? state.artwork : null, active ? state.artworkFallback : null);
-  byId('player-label').textContent = !state.online ? {{ t('Liveshow')|tojson }} :
-    !state.connected ? {{ t('Speler niet bereikbaar')|tojson }} : active ? {{ t('Nu aan het spelen')|tojson }} : '';
-  byId('title').textContent = !state.online ? {{ t('Liveshow actief')|tojson }} :
-    !state.connected ? {{ t('Even geen muziekstatus')|tojson }} : active ? (state.title || {{ t('Nu aan het spelen')|tojson }}) : {{ t('Momenteel speelt er niks')|tojson }};
-  byId('artist').textContent = active ? state.artist || '' : '';
-  byId('artist').hidden = !active || !state.artist;
-  byId('idle-status').hidden = !state.online || !state.connected || active;
-  byId('idle-status').textContent = state.playbackState === 'paused' ? {{ t('Pauze')|tojson }} : {{ t('Player gestopt')|tojson }};
-  byId('visitor-vote').hidden = !state.monitorQr || (state.online && state.connected && !active);
-  const timed = active && state.title && state.duration > 0;
-  byId('timing').hidden = !timed;
-  if (timed) {
-    const elapsed = state.playing ? (performance.now() - received) / 1000 : 0;
-    const position = Math.min(state.duration, Math.max(0, state.position + elapsed));
-    byId('remaining').textContent = formatTime(Math.ceil(state.duration - position));
-    byId('progress').max = state.duration;
-    byId('progress').value = position;
-  }
-
-  const hasQueue = state.queue.length > 0;
-  const list = hasQueue ? state.queue : state.fallback;
-  const pages = Math.max(1, Math.ceil(list.length / 4));
-  const page = Math.floor(performance.now() / 12000) % pages;
-  const start = page * 4;
-  const shown = list.slice(start, start + 4);
-  const key = JSON.stringify([hasQueue, list.length, start, shown]);
-  if (key === lastList) return;
-  lastList = key;
-  byId('list-title').textContent = hasQueue ? {{ t('De wachtrij')|tojson }} : {{ t('Hierna uit de fallback')|tojson }};
-  const count = hasQueue ? list.length + (list.length === 1 ? {{ t(' aanvraag')|tojson }} : {{ t(' aanvragen')|tojson }}) : {{ t('Geen aanvragen')|tojson }};
-  byId('count').textContent = pages > 1 ? count + ' · ' + (page + 1) + '/' + pages : count;
-  byId('empty').hidden = list.length > 0;
-  byId('tracks').replaceChildren(...shown.map((track, index) => {
-    const row = document.createElement('li');
-    row.append(cell('rank', start + index + 1), cell('song', track.title),
-      cell('duration', formatTime(track.duration), {{ t('speelduur')|tojson }}));
-    if (hasQueue) row.append(cell('score', track.votes, track.votes === 1 ? {{ t('stem')|tojson }} : {{ t('stemmen')|tojson }}));
-    return row;
-  }));
-}
-
-try {
-  const cached = localStorage.getItem('ips-monitor-state');
-  if (cached) {
-    state = JSON.parse(cached);
-    delete state.serverTime;
-    received = performance.now();
-    byId('screen').hidden = Boolean(state.offline);
-    byId('message').hidden = !state.offline;
-    render();
-  }
-} catch (_) {}
-
-async function poll() {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8000);
-  try {
-    const response = await fetch(endpoint, {cache: 'no-store', signal: controller.signal});
-    if (!response.ok) throw new Error({{ t('Monitorstatus niet beschikbaar')|tojson }});
-    state = await response.json();
-    received = performance.now();
-    try { localStorage.setItem('ips-monitor-state', JSON.stringify(state)); } catch (_) {}
-    byId('screen').hidden = Boolean(state.offline);
-    byId('message').hidden = !state.offline;
-    if (state.offline) byId('message').textContent = state.offlineText;
-    render();
-  } catch (error) {
-    if (!state) {
-      byId('screen').hidden = true;
-      byId('message').hidden = false;
-      byId('message').textContent = {{ t('Verbinding met de jukebox onderbroken')|tojson }};
-    }
-  } finally {
-    clearTimeout(timeout);
-    setTimeout(poll, 3000);
-  }
-}
-
-setInterval(render, 500);
-poll();
-</script>
+<script>{% include 'monitor_clock.js' %}</script>
+<script>{% include 'monitor_script.js' %}</script>
 </body>
 </html>

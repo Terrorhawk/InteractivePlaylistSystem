@@ -5,7 +5,6 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-import time
 import urllib.request
 
 ROOT = Path('/var/lib/ips-monitor')
@@ -37,15 +36,15 @@ def run(job, execute=subprocess.run):
             progress(job, 'running', 'OS-upgrade bezig. Dit kan enige tijd duren.')
             execute(['apt-get','-y','full-upgrade'], check=True, timeout=7200)
             (ROOT/'os-updates.json').unlink(missing_ok=True)
-            execute(['shutdown','-r','+1'], check=True)
-            message = 'OS-upgrade klaar; herstart ingepland over één minuut.'
+            execute(['systemd-run','--unit=ips-monitor-reboot-'+job['id'],'--on-active=15s','--collect','/sbin/shutdown','-r','now'], check=True, timeout=15)
+            message = 'OS-upgrade klaar; herstart ingepland over 15 seconden.'
         elif kind == 'software_update':
             progress(job, 'running', 'Monitorsoftware installeren.')
             execute(['/bin/bash', str(job['installer']), os.environ['SERVER_URL']], check=True, timeout=7200)
             message = 'Monitorsoftware bijgewerkt.'
         elif kind == 'reboot':
-            execute(['shutdown','-r','+1'], check=True)
-            message = 'Herstart ingepland over één minuut.'
+            execute(['systemd-run','--unit=ips-monitor-reboot-'+job['id'],'--on-active=15s','--collect','/sbin/shutdown','-r','now'], check=True, timeout=15)
+            message = 'Herstart ingepland over 15 seconden.'
         elif kind == 'hostname':
             execute(['hostnamectl','set-hostname',job['value']], check=True, timeout=30)
             message = 'Hostname gewijzigd.'

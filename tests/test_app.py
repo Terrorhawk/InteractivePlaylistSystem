@@ -140,6 +140,26 @@ class ManagementTests(unittest.TestCase):
         self.client.post(heartbeat, headers=headers, json={'monitor_version':'0.2.18-alpha1'})
         self.assertIn(b'Geslaagd', self.client.get('/manage/screens-state').data)
 
+    def test_remove_monitor_device(self):
+        device='e'*32
+        enrolled=self.client.post('/api/monitor/v1/enroll', json={'id':device,'name':'Disposable screen'}).json
+        headers={'Authorization':'Bearer '+enrolled['secret']}
+        self.assertIn(b'Apparaat verwijderen', self.client.get('/manage?tab=screens').data)
+        self.assertEqual(self.post(self.client, '/manage', action='monitor_delete', target=device).status_code, 400)
+        self.assertEqual(self.client.post('/manage', data={'action':'monitor_delete','target':device,'confirm':'yes'}).status_code, 403)
+        self.assertEqual(self.post(self.client, '/manage', action='monitor_delete', target=device, confirm='yes').status_code, 302)
+        self.assertNotIn(b'Disposable screen', self.client.get('/manage/screens-state').data)
+        self.assertEqual(self.client.get('/api/monitor/v1/'+device+'/config', headers=headers).status_code, 401)
+
+    def test_monitor_time_is_public_and_uncached(self):
+        import time
+        before=time.time()*1000
+        response=self.app.test_client().get('/api/monitor/v1/time')
+        self.assertEqual(response.status_code,200)
+        self.assertGreaterEqual(response.json['serverTime'],before)
+        self.assertLessEqual(response.json['serverTime'],time.time()*1000)
+        self.assertEqual(response.headers['Cache-Control'],'no-store')
+
     def test_reserved_slug(self):
         self.assertEqual(self.event('api').status_code, 400)
 

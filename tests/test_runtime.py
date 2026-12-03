@@ -110,6 +110,54 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(self.post(self.client, '/party/layout', revision=3, action='new_year_test_stop').status_code, 302)
         self.assertFalse(self.client.get('/party/monitor/state').json['newYear']['enabled'])
 
+    def test_fallback_artist_without_browse_id(self):
+        from runtime import track_artist
+        self.assertEqual(track_artist({'artists':[{'name':'The artist','id':None},{'name':'5,4 mln. keer afgespeeld'}]}), 'The artist')
+        class WithArtist(Music):
+            def get_playlist(self, *args, **kwargs):
+                return dict(title='Artist fallback', tracks=[dict(videoId=B,title='Fallback song',duration_seconds=180,artists=[{'name':'Fallback artist','id':None}])])
+        self.app.config['MUSIC_FACTORY'] = WithArtist
+        self.post(self.client, '/party/fallback', playlist='PLtest', action='add')
+        self.assertEqual(self.client.get('/party/monitor/state').json['fallback'][0]['artist'], 'Fallback artist')
+        self.sync(video='', state='unknown')
+        self.ack(self.command().json['command'])
+        self.sync(video=B)
+        state = self.client.get('/party/monitor/state').json
+        self.assertEqual(state['artist'], 'Fallback artist')
+        self.assertEqual(state['title'], 'Fallback song')
+
+    def test_existing_fallback_artist_backfill_via_watch(self):
+        class WithWatch(Music):
+            def get_song(self, video):
+                return {'videoDetails':{}}
+            def get_watch_playlist(self, videoId, limit):
+                return {'tracks':[dict(videoId=videoId,title='Existing song',artists=[{'name':'Recovered artist','id':None}])]}
+        self.app.config['MUSIC_FACTORY'] = WithWatch
+        self.post(self.client, '/party/fallback', playlist='PLtest', action='add')
+        self.sync(video='', state='unknown')
+        self.ack(self.command().json['command'])
+        self.sync(video=B)
+        state = self.client.get('/party/monitor/state').json
+        self.assertEqual(state['artist'], 'Recovered artist')
+        self.assertEqual(state['title'], 'Existing song')
+        self.assertEqual(self.client.get('/party/monitor/state').json['artist'], 'Recovered artist')
+
+    def test_monitor_timestamp_matches_position_after_slow_metadata(self):
+        case=self
+        class SlowMetadata(Music):
+            def get_song(self, video):
+                case.now += 3
+                return {'videoDetails':{'title':'Song','author':'Artist'}}
+        self.app.config['MUSIC_FACTORY']=SlowMetadata
+        self.add()
+        self.sync(video='', state='unknown')
+        self.ack(self.command().json['command'])
+        self.sync()
+        before=self.now
+        state=self.client.get('/party/monitor/state').json
+        self.assertEqual(state['serverTime'], (before+3)*1000)
+        self.assertEqual(state['position'], 23)
+
     def test_monitor_artist_and_idle_state(self):
         calls = []
         class WithArtist(Music):
@@ -135,6 +183,49 @@ class RuntimeTests(unittest.TestCase):
             self.assertEqual(idle['artist'], '')
             self.assertIsNone(idle['artwork'])
             self.assertIsNone(idle['duration'])
+
+    def monitor_crossfade(self):
+        self.add();self.sync(video='',state='unknown')
+        self.ack(self.command().json['command']);self.sync()
+        self.add(B)
+        response=self.client.post('/party/api/ips/v1/sync',headers=self.headers,
+            json=dict(videoId=A,playbackState='playing',position=172,duration=180,crossfadeCapable=True))
+        command=response.json['command'];self.assertTrue(command['crossfade']);self.ack(command)
+        self.now+=2
+        self.sync(video='',state='paused',crossfadeActive=True)
+
+    def test_monitor_keeps_confirmed_track_during_crossfade(self):
+        self.monitor_crossfade()
+        state=self.client.get('/party/monitor/state').json
+        self.assertTrue(state.get('transitioning'))
+        self.assertFalse(state['playing'])
+        self.assertEqual(state['title'],'First')
+        self.assertEqual(state['artworkFallback'],ARTWORK)
+        self.assertEqual(len(state['queue']),1)  # No early playback confirmation.
+        self.sync(video=B,crossfadeActive=True)
+        state=self.client.get('/party/monitor/state').json
+        self.assertTrue(state['playing']);self.assertFalse(state['transitioning'])
+        self.assertEqual(state['title'],'Second');self.assertEqual(state['queue'],[])
+
+    def test_monitor_crossfade_does_not_hide_pause_or_stop(self):
+        self.monitor_crossfade()
+        self.assertTrue(self.client.get('/party/monitor/state').json.get('transitioning'))
+        for action in ['pause','stop']:
+            self.assertEqual(self.command(action,'monitor-'+action).status_code,200)
+            state=self.client.get('/party/monitor/state').json
+            self.assertFalse(state['transitioning']);self.assertFalse(state['playing'])
+            self.assertIsNone(state['title']);self.assertIsNone(state['artwork'])
+
+    def test_monitor_crossfade_grace_is_bounded_even_with_fresh_status(self):
+        self.monitor_crossfade()
+        state=self.client.get('/party/monitor/state').json
+        self.assertTrue(state.get('transitioning'))
+        self.assertLessEqual(state['transitionUntil']-state['serverTime'],8000)
+        self.now+=9
+        self.sync(video='',state='paused',crossfadeActive=True)
+        state=self.client.get('/party/monitor/state').json
+        self.assertTrue(state['connected'])
+        self.assertFalse(state['transitioning']);self.assertIsNone(state['title'])
 
     def test_celebration_second_line(self):
         from layout import COLORS, new_year_schedule
@@ -163,6 +254,25 @@ class RuntimeTests(unittest.TestCase):
         self.assertIn(b'class="monitor-animation"', self.client.get('/party/monitor').data)
         self.assertEqual(self.post(self.client, '/party/layout', revision=2, **colors).status_code, 302)
         self.assertFalse(self.client.get('/party/monitor/state').json['monitorAnimation'])
+
+    def test_waveform_background_modes_and_invalid_update(self):
+        from layout import COLORS
+        colors={key:value[1] for key,value in COLORS.items()}
+        self.assertEqual(self.client.get('/party/monitor/state').json['monitorBackground'],'static')
+        for revision,mode in enumerate(('drift','color','static'),1):
+            with self.subTest(mode=mode):
+                self.assertEqual(self.post(self.client,'/party/layout',revision=revision,
+                                          monitor_background=mode,**colors).status_code,302)
+                state=self.client.get('/party/monitor/state').json
+                self.assertEqual(state['monitorBackground'],mode)
+                self.assertEqual(state['monitorAnimation'],mode!='static')
+                self.assertEqual(state['layout']['waveform_secondary'],colors['waveform_secondary'])
+                page=self.client.get('/party/monitor').get_data(as_text=True)
+                self.assertIn('data-monitor-background="'+mode+'"',page)
+                self.assertIn('id="monitor-waveform-tile"',page)
+        self.assertEqual(self.post(self.client,'/party/layout',revision=4,
+                                  monitor_background='invalid',**colors).status_code,400)
+        self.assertEqual(self.client.get('/party/monitor/state').json['monitorBackground'],'static')
 
     def test_custom_countdown_and_experimental_effect(self):
         from datetime import datetime
@@ -491,7 +601,7 @@ class RuntimeTests(unittest.TestCase):
             try:return json.loads(db.execute('SELECT payload FROM event_runtime').fetchone()[0])['namespace']
             finally:db.close()
         before=[x['id'] for x in stored()['fallback_tracks']]
-        with patch('runtime.random.shuffle',side_effect=lambda x:x.reverse()):
+        with patch('playback.random.shuffle',side_effect=lambda x:x.reverse()):
             self.assertEqual(self.post(self.client,'/party/admin/shuffle-playlists').status_code,200)
         expected=list(reversed(before))
         for i in range(3):self.client.get('/party/state')
@@ -650,6 +760,39 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(lists['playlists'][0]['name'],'Test fallback')
         self.assertEqual(self.client.get('/party/api/modern').status_code,200)
         self.assertIn('First',self.client.get('/party/search?query=Song').get_data(as_text=True))
+
+
+    def test_legacy_status_command_and_ack_contract(self):
+        self.add()
+        payload=dict(videoId='', playbackState='paused', position=0, duration=180,
+                     hasPlayer=True, deviceType='tablet', appVersion='0.5.5')
+        response=self.client.post('/party/api/ips/v1/status',headers=self.headers,json=payload)
+        self.assertEqual(response.status_code,200)
+        self.assertIs(response.json['accepted'],True)
+        command=self.command().json['command']
+        polled=self.client.get('/party/api/ips/v1/command',headers=self.headers)
+        self.assertEqual(polled.status_code,200)
+        self.assertEqual(polled.json['command']['id'],command['id'])
+        self.assertEqual(command['action'],'load')
+        self.assertEqual(command['videoId'],A)
+        self.assertEqual(self.ack(command).status_code,200)
+        self.assertEqual(len(self.client.get('/party/state').json['queue']),1)
+        response=self.client.post('/party/api/ips/v1/status',headers=self.headers,
+                                  json=dict(payload,videoId=A,playbackState='playing'))
+        self.assertEqual(response.status_code,200)
+        self.assertIs(response.json['accepted'],True)
+        self.assertEqual(self.client.get('/party/state').json['queue'],[])
+
+    def test_sync_boolean_contract_including_numeric_bool(self):
+        for field in ('offlineFallback','localEmergency','fallbackPending','crossfadeCapable','crossfadeActive'):
+            for value in (False, True, 0, 1, 0.0, 1.0):
+                result=self.sync(**{field:value})
+                self.assertEqual(result.status_code,200,(field,value,result.json))
+                self.assertIsInstance(result.json['reconnectAccepted'],bool)
+                self.assertIsInstance(result.json['activePlayer'],bool)
+                self.assertIsInstance(result.json['config']['automatic'],bool)
+            for value in (2, 'true', [], None):
+                self.assertEqual(self.sync(**{field:value}).status_code,400,(field,value))
 
 
 class CrudTests(unittest.TestCase):

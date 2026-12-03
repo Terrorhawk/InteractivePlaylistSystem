@@ -20,7 +20,7 @@ def mutate(action, execute, query):
             name = form.get('name', '').strip()
             domains = sorted(set(x.strip().lower() for x in form.get('domains', '').splitlines() if x.strip()))
             if not name or len(name) > 120 or not domains or any(not re.fullmatch(r'[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?', d) for d in domains):
-                abort(400, 'Naam en ten minste Ã©Ã©n geldige hostnaam vereist (Ã©Ã©n per regel).')
+                abort(400, 'Naam en ten minste één geldige hostnaam vereist (één per regel).')
             for domain in domains:
                 other = query('SELECT site_id FROM site_domains WHERE domain=?', (domain,), one=True)
                 if other and other['site_id'] != target:

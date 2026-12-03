@@ -22,3 +22,20 @@
 
 raspberry-pi/*.zip
 raspberry-pi/**/__pycache__/
+
+!configuration.py
+!database.py
+!auth.py
+!presentation.py
+!layout_routes.py
+!request_context.py
+!monitor_routes.py
+!admin_routes.py
+!event_routes.py
+!media.py
+!playback.py
+!event_store.py
+!visitor_routes.py
+
+!catalogue_service.py
+!event_monitor.py

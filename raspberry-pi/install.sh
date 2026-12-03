@@ -26,6 +26,9 @@ if [[ ! -s "$SCRIPT_DIR/VERSION" ]]; then
   printf '%s\n' "$version" >"$SCRIPT_DIR/VERSION"
 fi
 
+# Do not let unattended package timers compete with the installer or kiosk.
+systemctl disable --now apt-daily.timer apt-daily-upgrade.timer 2>/dev/null || true
+
 apt-get update
 apt-get install -y --no-install-recommends \
   chromium dnsmasq network-manager openbox python3 raspi-config systemd-timesyncd unclutter-xfixes \
@@ -45,6 +48,11 @@ elif ! grep -q '^dtoverlay=vc4-fkms-v3d$' "$BOOT_CONFIG"; then
   fi
 fi
 
+# No camera is used by the signage player. Raspberry Pi OS otherwise probes
+# camera hardware during boot. Add an [all] override so it wins over earlier sections.
+sed -i '/^camera_auto_detect=/d' "$BOOT_CONFIG"
+printf '\n[all]\ncamera_auto_detect=0\n' >>"$BOOT_CONFIG"
+
 # Keep boot text visible indefinitely too; X11 blanking is disabled in Openbox autostart.
 CMDLINE=/boot/firmware/cmdline.txt
 [[ -f "$CMDLINE" ]] || CMDLINE=/boot/cmdline.txt
@@ -53,6 +61,16 @@ if grep -q 'consoleblank=' "$CMDLINE"; then
 else
   sed -i '1 s/$/ consoleblank=0/' "$CMDLINE"
 fi
+# The kiosk has no UART login console. Keep tty1 available for local recovery.
+sed -i -E 's/(^|[[:space:]])console=(serial0|ttyAMA0|ttyS0),[^[:space:]]+/\1/g; s/[[:space:]]+/ /g; s/^ //; s/ $//' "$CMDLINE"
+
+# Raspberry Pi OS can generate a permissive Netplan file for NetworkManager.
+# Tighten permissions to avoid repeated slow regeneration while NM starts.
+for netplan_dir in /etc/netplan /lib/netplan; do
+  if [[ -d "$netplan_dir" ]]; then
+    find "$netplan_dir" -type f \( -name '*.yaml' -o -name '*.yml' \) -exec chmod 0600 {} +
+  fi
+done
 
 systemctl enable --now NetworkManager
 
@@ -187,6 +205,32 @@ rm -rf /etc/lightdm /var/lib/lightdm-data
 # Debloat services that are not used by a single-screen kiosk. Keep Avahi for hostname.local.
 systemctl disable --now bluetooth.service 2>/dev/null || true
 systemctl disable --now dnsmasq.service 2>/dev/null || true
+
+# This appliance does not use cloud-init for configuration. Network enrollment,
+# Wi-Fi setup, and remote management are handled by the IPS agent instead.
+for unit in cloud-init-local.service cloud-init-main.service cloud-init-network.service \
+  cloud-config.service cloud-final.service cloud-init-hotplugd.socket; do
+  systemctl disable --now "$unit" 2>/dev/null || true
+done
+
+# No serial console, removable-drive automounting, or boot-time wait for the
+# network is needed. NetworkManager and the IPS agent handle reconnects.
+systemctl mask --now serial-getty@ttyAMA0.service serial-getty@ttyS0.service \
+  serial-getty@serial0.service 2>/dev/null || true
+systemctl disable --now NetworkManager-wait-online.service 2>/dev/null || true
+systemctl disable --now udisks2.service 2>/dev/null || true
+systemctl disable --now upower.service 2>/dev/null || true
+
+# Package refresh timers cause periodic background apt runs. OS upgrades are
+# initiated from the IPS admin workflow, so leave apt available but stop timers.
+systemctl disable --now apt-daily.timer apt-daily-upgrade.timer \
+  apt-daily.service apt-daily-upgrade.service 2>/dev/null || true
+
+for package in cloud-init udisks2 upower; do
+  if dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q 'install ok installed'; then
+    apt-get purge -y "$package"
+  fi
+done
 
 apt-mark manual chromium dnsmasq network-manager openbox python3 raspi-config unclutter-xfixes \
   x11-xserver-utils xinit xserver-xorg xserver-xorg-input-libinput \

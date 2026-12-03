@@ -19,6 +19,7 @@ COLORS = {
     'error': ('Foutmeldingen', '#ffb4a9'),
     'playing': ('Playerverloop', '#25352a'),
     'glow': ('Monitor lichteffect', '#557c40'),
+    'waveform_secondary': ('Tweede kleur waveform', '#6bb8f3'),
     'offline': ('Offline achtergrond', '#000000'),
     'qr_background': ('QR achtergrond', '#ffffff'),
     'qr_foreground': ('QR voorgrond', '#000000'),
@@ -36,12 +37,50 @@ def event_layout(settings):
     return colors, bool(saved.get('monitor_qr', True))
 
 
+def monitor_background(settings):
+    saved = settings.get('layout', {})
+    if not isinstance(saved, dict): return 'static'
+    mode = saved.get('monitor_background')
+    if mode in ('static', 'drift', 'color'): return mode
+    return 'drift' if saved.get('monitor_animation', False) else 'static'
+
+
+# Integer settings shared by form validation and both local renderers.
+FIREWORK_FIELDS = {
+    'fps': ('Beelden per seconde', 5, 30),
+    'scale': ('Renderresolutie (%)', 20, 100),
+    'explosion_size': ('Explosiegrootte (%)', 50, 250),
+    'rocket_size': ('Vuurpijlgrootte (%)', 50, 250),
+    'spark_size': ('Vonkgrootte (%)', 50, 300),
+    'spark_brightness': ('Helderheid vonken (%)', 50, 250),
+    'particles': ('Vonken per explosie', 10, 100),
+    'max_particles': ('Maximaal aantal vonken', 50, 500),
+    'max_rockets': ('Maximaal gelijktijdige explosies/vuurpijlen', 1, 2),
+    'interval': ('Pauze tussen lanceringen (ms)', 400, 6000),
+}
+FIREWORK_DEFAULTS = {
+    'light': dict(fps=20, scale=50, explosion_size=100, rocket_size=100, spark_size=100, spark_brightness=100, particles=32, max_particles=64, max_rockets=2, interval=2300),
+    'original': dict(fps=25, scale=60, explosion_size=100, rocket_size=100, spark_size=100, spark_brightness=100, particles=50, max_particles=250, max_rockets=2, interval=1400),
+}
+
+
+def fireworks_settings(saved):
+    result = {}
+    for mode, defaults in FIREWORK_DEFAULTS.items():
+        values = saved.get(mode, {}) if isinstance(saved, dict) else {}
+        if not isinstance(values, dict): values = {}
+        result[mode] = {key: values[key] if type(values.get(key)) is int and low <= values[key] <= high else defaults[key]
+                        for key, (_, low, high) in FIREWORK_FIELDS.items()}
+    return result
+
+
 def new_year_settings(settings):
     saved = settings.get('layout', {}).get('new_year', {})
     return dict(enabled=bool(saved.get('enabled', False)), start=saved.get('start', '23:30'), text=saved.get('text', ''),
                 minutes=saved.get('minutes', 15), timezone=saved.get('timezone', 'Europe/Amsterdam'),
                 mode=saved.get('mode', 'annual'), begins=saved.get('begins', ''), target=saved.get('target', ''),
-                greeting=saved.get('greeting', 'HAPPY NEW YEAR'), subtitle=saved.get('subtitle'), effect=saved.get('effect', 'light'))
+                greeting=saved.get('greeting', 'HAPPY NEW YEAR'), subtitle=saved.get('subtitle'), effect=saved.get('effect', 'light'),
+                fireworks=fireworks_settings(saved.get('fireworks', {})))
 
 
 def new_year_schedule(settings, now=None):
@@ -52,7 +91,7 @@ def new_year_schedule(settings, now=None):
     now = now or datetime.now(zone)
     test = settings.get('layout', {}).get('new_year_test', {})
     if test and test.get('start', 0) <= now.timestamp()*1000 < test.get('end', 0):
-        return dict(test)
+        return dict(test, fireworks=fireworks_settings(test.get('fireworks', config['fireworks'])))
     local = now.astimezone(zone)
     # During January 1 use this midnight, so the celebration remains active.
     year = local.year if local.month == 1 and local.day == 1 else local.year + 1
@@ -69,5 +108,5 @@ def new_year_schedule(settings, now=None):
     return dict(enabled=config['enabled'], start=start.timestamp()*1000,
                 midnight=midnight.timestamp()*1000, end=end.timestamp()*1000,
                 year=year, timezone=config['timezone'], text=config['text'], greeting=config['greeting'],
-                effect=config['effect'], showYear=config['mode'] == 'annual',
+                effect=config['effect'], fireworks=config['fireworks'], showYear=config['mode'] == 'annual',
                 secondaryText=(config['subtitle'].replace('{year}',str(year)) if config['subtitle'] is not None else str(year) if config['mode']=='annual' else ''))

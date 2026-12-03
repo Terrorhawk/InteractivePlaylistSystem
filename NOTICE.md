@@ -6,4 +6,4 @@ Flask, Werkzeug, PyMySQL, Gunicorn, qrcode en ytmusicapi worden tijdens Docker-b
 
 De licentiekeuze voor IPS is nog niet vastgelegd.
 
-The optional experimental Firework effect embeds the public demo at https://firework-new.netlify.app/ from https://github.com/tinluuVTL/Firework. Its source is not bundled or modified in this package. The embedded demo retains its own credits and requires an internet connection.
+The local experimental rocket effect is adapted from JavaScript supplied by the project owner. No external Firework demo or third-party source is embedded.

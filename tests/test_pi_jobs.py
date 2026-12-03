@@ -19,7 +19,8 @@ class PiJobTests(unittest.TestCase):
         with patch.object(jobs, 'progress', side_effect=lambda *args: reports.append(args)), patch.object(Path, 'unlink'):
             jobs.run({'id':'test','type':'os_update'}, execute=execute)
         self.assertEqual(reports[-1][1], 'succeeded')
-        self.assertEqual(commands[-1], ['shutdown','-r','+1'])
+        self.assertIn('--on-active=15s', commands[-1])
+        self.assertEqual(commands[-1][-3:], ['/sbin/shutdown','-r','now'])
 
     def test_os_upgrade_failure_does_not_reboot(self):
         reports = []
@@ -30,7 +31,16 @@ class PiJobTests(unittest.TestCase):
         with patch.object(jobs, 'progress', side_effect=lambda *args: reports.append(args)):
             jobs.run({'id':'test','type':'os_update'}, execute=execute)
         self.assertEqual(reports[-1][1], 'failed')
-        self.assertFalse(any(args[0]=='shutdown' for args in commands))
+        self.assertFalse(any('/sbin/shutdown' in args for args in commands))
+
+    def test_reboot_schedules_fifteen_seconds(self):
+        reports=[]
+        commands=[]
+        with patch.object(jobs, 'progress', side_effect=lambda *args: reports.append(args)):
+            jobs.run({'id':'test','type':'reboot'}, execute=lambda args,**kwargs:commands.append(args))
+        self.assertIn('--on-active=15s',commands[-1])
+        self.assertEqual(reports[-1][1],'succeeded')
+        self.assertIn('15 seconden',reports[-1][2])
 
     def test_software_waits_for_installer_and_redacts_failure(self):
         reports = []

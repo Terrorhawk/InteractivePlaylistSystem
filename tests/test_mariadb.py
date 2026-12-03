@@ -1,0 +1,88 @@
+"""Opt-in MariaDB integration. Creates a random temporary DB; never accepts a production DB name.
+Set IPS_RUN_MARIADB_TESTS=1 and IPS_MARIADB_TEST_HOST/USER/PASSWORD using a test-only account.
+"""
+import multiprocessing
+import os
+import secrets
+import unittest
+from unittest.mock import patch
+import pymysql
+from app import create_app
+import test_app as fixtures
+from test_runtime import Music
+
+
+def contender(config, environment, number, barrier, output):
+    with patch.dict(os.environ, environment):
+        app=create_app(config)
+        client=app.test_client()
+        client.get('/')
+        with client.session_transaction() as session: csrf=session['csrf']
+        client.post('/manage/login',data={'csrf':csrf,'username':'admin','password':'a-long-test-password'})
+        client.get('/')
+        with client.session_transaction() as session: csrf=session['csrf']
+        barrier.wait(timeout=20)
+        response=client.post('/party/api/ips/v1/manage/command',headers={'X-CSRF-Token':csrf},json={'id':'process-'+str(number),'action':'start'})
+        output.put(response.status_code)
+
+
+@unittest.skipUnless(os.environ.get('IPS_RUN_MARIADB_TESTS')=='1', 'MariaDB integration requires an explicitly enabled test server')
+class MariaDBTests(unittest.TestCase):
+    post=fixtures.ManagementTests.post
+    login=fixtures.ManagementTests.login
+    event=fixtures.ManagementTests.event
+
+    def setUp(self):
+        self.name='ips_test_'+secrets.token_hex(8)
+        self.connection=dict(host=os.environ['IPS_MARIADB_TEST_HOST'],port=int(os.environ.get('IPS_MARIADB_TEST_PORT','3306')),
+                             user=os.environ['IPS_MARIADB_TEST_USER'],password=os.environ['IPS_MARIADB_TEST_PASSWORD'],autocommit=True)
+        self.admin=pymysql.connect(**self.connection)
+        self.admin.cursor().execute('CREATE DATABASE `'+self.name+'` CHARACTER SET utf8mb4')
+        self.addCleanup(self.drop_database)
+        self.environment=dict(IPS_DB_HOST=self.connection['host'],IPS_DB_PORT=str(self.connection['port']),
+                              IPS_DB_USER=self.connection['user'],IPS_DB_PASSWORD=self.connection['password'],IPS_DB_NAME=self.name)
+        self.patch=patch.dict(os.environ,self.environment);self.patch.start();self.addCleanup(self.patch.stop)
+        self.config=dict(TESTING=True,SECRET_KEY='s'*32,ADMIN_URL='http://localhost/manage',ADMIN_USERNAME='admin',
+                         ADMIN_PASSWORD='a-long-test-password',MUSIC_FACTORY=Music)
+        self.app=create_app(self.config);self.client=self.app.test_client();self.login(self.client)
+        self.post(self.client,'/manage',action='site',name='Temporary test site',domain='localhost')
+        self.event(selection_delay_seconds=0)
+
+    def drop_database(self):
+        if not self.name.startswith('ips_test_') or len(self.name)!=25:raise RuntimeError('Unsafe temporary database name')
+        try:self.admin.cursor().execute('DROP DATABASE `'+self.name+'`')
+        finally:self.admin.close()
+
+    def test_multi_process_selection_is_atomic(self):
+        self.post(self.client,'/party/fallback',playlist='PLtest',action='add')
+        token=self.client.get('/party/api/ips/v1/manage').json['pairingToken']
+        event=self.client.get('/party/api/ips/v1/manage').json['eventId']
+        self.client.post('/party/api/ips/v1/sync',headers={'Authorization':'Bearer '+token,'X-IPS-Event':event,'X-IPS-Player-ID':'test-player'},
+                         json={'videoId':'','playbackState':'unknown','position':0,'duration':0})
+        context=multiprocessing.get_context('spawn');output=context.Queue();barrier=context.Barrier(2)
+        processes=[context.Process(target=contender,args=(self.config,self.environment,i,barrier,output)) for i in range(2)]
+        try:
+            for process in processes:process.start()
+            results=[output.get(timeout=40) for _ in processes]
+            for process in processes:process.join(timeout=10);self.assertEqual(process.exitcode,0)
+            self.assertEqual(sorted(results),[200,409])
+        finally:
+            for process in processes:
+                if process.is_alive():process.terminate();process.join()
+            output.close()
+
+    def test_error_rolls_back_runtime_and_restart_retains_event(self):
+        self.client.get('/party/search?q=test')
+        query="SELECT payload FROM event_runtime"
+        before=self.admin.cursor();before.execute(query);saved=before.fetchone()[0]
+        original=self.app.view_functions['add']
+        def fail_after_mutation(slug):
+            from flask import abort
+            original(slug)
+            abort(409, 'Injected failure after queue mutation')
+        with patch.dict(self.app.view_functions, {'add':fail_after_mutation}):
+            response=self.post(self.client,'/party/add',video='abcdefghijk')
+        self.assertEqual(response.status_code,409)
+        after=self.admin.cursor();after.execute(query);self.assertEqual(after.fetchone()[0],saved)
+        restarted=create_app(self.config)
+        self.assertEqual(restarted.test_client().get('/party/').status_code,200)

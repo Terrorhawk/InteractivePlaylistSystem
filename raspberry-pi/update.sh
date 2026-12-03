@@ -1,6 +1,5 @@
 #!/bin/bash
 set -euo pipefail
-# Replace monitor agent from the checked-out release bundle.
-install -m 0755 /opt/ips-monitor-release/agent.py /opt/ips-monitor/agent.py
-install -m 0755 /opt/ips-monitor-release/launcher.py /opt/ips-monitor/launcher.py
-systemctl restart ips-monitor-agent.service ips-monitor-launcher.service
+# Compatibility entry point: use the complete installer and preserve the configured server.
+source /etc/ips-monitor/config
+exec /bin/bash /opt/ips-monitor-release/install.sh "$SERVER_URL"

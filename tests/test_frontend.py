@@ -1,0 +1,110 @@
+"""Rendered scripts must remain valid JavaScript after Jinja extraction."""
+from html.parser import HTMLParser
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import unittest
+import test_runtime as fixtures
+
+ROOT = Path(__file__).resolve().parents[1]
+NODE = shutil.which('node')
+
+
+class Scripts(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.parts = []
+        self.current = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == 'script' and not dict(attrs).get('src'):
+            self.current = []
+
+    def handle_data(self, data):
+        if self.current is not None:
+            self.current.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == 'script' and self.current is not None:
+            self.parts.append(''.join(self.current))
+            self.current = None
+
+
+@unittest.skipUnless(NODE, 'Node.js is required for JavaScript checks')
+class FrontendTests(unittest.TestCase):
+    def test_rendered_scripts_in_both_languages(self):
+        fixture = fixtures.RuntimeTests()
+        fixture.setUp()
+        self.addCleanup(fixture.tearDown)
+        from app import create_app
+        for language in ('nl', 'en'):
+            app = create_app(dict(fixture.config, LANGUAGE=language, MUSIC_FACTORY=fixtures.Music))
+            client = app.test_client()
+            fixture.login(client)
+            for path in ('/manage/login', '/manage?tab=screens', '/party/settings', '/party/layout', '/party/music', '/party/monitor'):
+                with self.subTest(language=language, path=path):
+                    response = (app.test_client() if path == '/manage/login' else client).get(path)
+                    self.assertEqual(response.status_code, 200)
+                    scripts = Scripts()
+                    scripts.feed(response.get_data(as_text=True))
+                    for source in scripts.parts:
+                        result = subprocess.run([NODE, '--check'], input=source.encode('utf-8'), capture_output=True)
+                        self.assertEqual(result.returncode, 0, result.stderr.decode('utf-8'))
+
+    def test_monitor_clock_uses_monotonic_time_and_fastest_sample(self):
+        source = (ROOT / 'templates/monitor_clock.js').read_text(encoding='utf-8')
+        checks = '''
+const assert = require('node:assert/strict');
+let monotonic=0, wall=10000;
+const clock=createMonitorClock(()=>monotonic,()=>wall);
+assert.equal(clock.now(),10000);
+assert.equal(clock.synchronized,false);
+assert.equal(clock.sample(20000,0,20),true);
+assert.equal(clock.now(),19990);
+wall=900000; monotonic=100;
+assert.equal(clock.now(),20090);
+clock.sample(20200,100,300); // Slower measurement must not replace the first.
+assert.equal(clock.now(),20090);
+clock.sample(20103,100,104); // Faster measurement improves the offset.
+assert.equal(clock.now(),20101);
+assert.equal(clock.synchronized,true);
+for(const args of [[NaN,0,1],[0,2,1],[0,0,2001]]) assert.equal(clock.sample(...args),false);
+assert.equal(clock.now(),20101);
+'''
+        result = subprocess.run([NODE], input=(source+checks).encode('utf-8'), capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr.decode('utf-8'))
+
+    def test_monitor_renders_crossfade_and_expires_cached_transition(self):
+        fixture=fixtures.RuntimeTests();fixture.setUp();self.addCleanup(fixture.tearDown)
+        scripts=Scripts();scripts.feed(fixture.client.get('/party/monitor').get_data(as_text=True))
+        source=next(source for source in scripts.parts if 'const monitorClock =' in source)
+        checks=r"""
+const assert=require('node:assert/strict'),vm=require('node:vm');
+class Element {
+ constructor(){this.dataset={};this.children=[];this.style={setProperty(){}};this.classList={toggle(){},add(){},remove(){}};}
+ replaceChildren(...children){this.children=children} append(...children){this.children.push(...children)}
+ addEventListener(){} getAttribute(){return null} contains(child){return this.children.includes(child)}
+}
+const elements={},element=id=>elements[id]??(elements[id]=new Element());
+const sandbox={now:4000,document:{body:element('body'),documentElement:element('html'),getElementById:element,createElement:()=>new Element(),addEventListener(){}},
+ performance:{now:()=>4000},location:{protocol:'https:'},celebration(){},localStorage:{getItem:()=>null,setItem(){}},
+ setTimeout(){},clearTimeout(){},setInterval(){},AbortController,fetch:()=>new Promise(()=>{})};
+sandbox.createMonitorClock=()=>({now:()=>sandbox.now,synchronized:true});vm.createContext(sandbox);
+vm.runInContext(SOURCE,sandbox);
+vm.runInContext(`state={online:true,connected:true,playing:false,transitioning:true,transitionUntil:8000,title:'First',artist:'Artist',artwork:'cover',
+ monitorQr:true,layout:{qr_foreground:'#000000',qr_background:'#ffffff'},queue:[],fallback:[],position:174,duration:180,serverTime:4000};render()`,sandbox);
+assert.equal(element('title').textContent,'First');assert.equal(element('artist').hidden,false);
+assert.equal(element('artwork').children.length,1);assert.equal(element('idle-status').hidden,true);
+assert.equal(element('player-label').textContent,'Nummerovergang');
+for(const mode of ['static','drift','color']){
+ vm.runInContext('state.monitorBackground='+JSON.stringify(mode)+';render()',sandbox);
+ assert.equal(element('body').dataset.monitorBackground,mode);
+}
+
+sandbox.now=8001;vm.runInContext('render()',sandbox);
+assert.equal(element('title').textContent,'Momenteel speelt er niks');assert.equal(element('artist').hidden,true);
+assert.equal(element('artwork').children.length,0);assert.equal(element('idle-status').hidden,false);
+""".replace('SOURCE',json.dumps(source))
+        result=subprocess.run([NODE],input=checks.encode('utf-8'),capture_output=True)
+        self.assertEqual(result.returncode,0,result.stderr.decode('utf-8'))

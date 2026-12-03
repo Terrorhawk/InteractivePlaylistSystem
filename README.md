@@ -55,7 +55,7 @@ A global or site administrator can choose a default event at `/site/settings` on
 - **Add fallback music.** In **Fallback playlists**, add a YouTube Music playlist by URL or ID. IPS uses these tracks when no request is eligible to play. Click **Start queue** when you're ready.
 - **Share the event.** Guests open `/<event-slug>/` to search for tracks, request songs and vote on the queue. Open `/<event-slug>/monitor` on a TV to show the current track, countdown and upcoming music.
 
-The monitor shows the artist below the current track. When playback pauses or stops, the artwork and track information are replaced by an idle message and the player status.
+The monitor shows the artist below the current track. When playback pauses or stops, the artwork and track information are replaced by an idle message and the player status. During a recognized crossfade, the monitor briefly retains the last confirmed track and shows a transition label until the next track is confirmed. A failed or prolonged transition does not retain the old track indefinitely.
 
 ## Raspberry Pi displays
 
@@ -63,13 +63,19 @@ Open **Screens** in global management to assign registered Pi displays to an eve
 
 ## Event appearance
 
-Open **Layout settings** from the event administration block to change the event colors and enable or disable the visitor QR on the monitor. The QR opens the visitor page for that event. Changes to monitor colors, QR visibility and background animation appear automatically. Background animation is disabled by default; enable it per event for animated waves and glow. Keep it disabled for lower Pi CPU usage.
+Open **Layout settings** from the event administration block to change the event colors and enable or disable the visitor QR on the monitor. The QR opens the visitor page for that event. Changes to monitor colors, QR visibility and background animation appear automatically. The decorative waveform background has three modes: Static (default), Slowly move right, and Color changes only. Color mode keeps the waveform in place and fades to the secondary waveform color configured under Colors. The background does not follow the music. Effects pause in hidden tabs and during celebrations; reduced-motion preferences disable animation. Use Static for the lowest rendering load on a Pi.
 
-In **Countdown and celebration** under Layout settings, choose annual New Year or a custom start and target date/time for birthdays and other occasions. Set the countdown label, celebration text, optional second line, time zone and display duration. Leave the second line empty to hide it, or use `{year}` for the automatic year. Test on all event monitors with the test/stop buttons; playback continues during live shows too. The lightweight fireworks run locally. The experimental **Original Firework demo** embeds [tinluuVTL/Firework](https://github.com/tinluuVTL/Firework) from its external demo site, requires internet and may be too heavy for a Pi 2. It loads only during the celebration; choose the lightweight option to return to the local effect.
+In **Countdown and celebration** under Layout settings, choose annual New Year or a custom start and target date/time for birthdays and other occasions. Set the countdown label, celebration text, optional second line, time zone and display duration. Leave the second line empty to hide it, or use `{year}` for the automatic year. Test on all event monitors with the test/stop buttons; playback continues during live shows too. The lightweight fireworks run locally. The experimental **Rockets** effect also runs locally, with no external iframe. Use the effect selection cards in Layout settings. The selected effect opens automatically, with controls grouped into Size, Sparks, Rhythm, and Performance. Tune explosion size (50–250%) for both effects and rocket size (50–250%) for Rockets, separately from render resolution. Spark size (50–300%) controls the spark thickness/diameter independently of explosion spread. Spark brightness (50–250%) keeps sparks opaque longer at higher values, while still fading out at the end. Frame rate, spark counts, concurrent rockets and launch interval remain adjustable. The monitor test uses the values currently entered in the form; save them to keep them for scheduled celebrations. Pi performance still needs testing on your device.
 
 ## Other installation options
 
 - **Existing MariaDB:** Create a dedicated database and user. Copy `.env.external-db.example` to `.env`, set the database connection values, and run `docker compose -f compose.external-db.yaml up -d --build`.
-- **Portainer:** Build the local image with `docker build -t ips-multisite:0.2.19-alpha1 .`. Use `portainer-stack.yaml` for bundled MariaDB or `portainer-external-db.yaml` for an existing database. Set the corresponding environment variables in the stack.
+- **Portainer:** Build the local image with `docker build -t ips-multisite:0.2.20-alpha1 .`. Use `portainer-stack.yaml` for bundled MariaDB or `portainer-external-db.yaml` for an existing database. Set the corresponding environment variables in the stack.
 
 This is an alpha release intended for testing.
+
+## Development and verification
+
+See [server structure, tests and rollback](REFACTORING.md) for the module boundaries and validation commands. Run `python -m unittest discover -s tests -p "test_*.py"` from this directory after installing `requirements.txt`. Node.js enables the frontend checks; MariaDB integration requires a separately configured disposable test server.
+
+See [CHANGELOG.md](CHANGELOG.md) for changes since the 0.2.12 Alpha2 release and [the current release notes](RELEASE-NOTES-0.2.20-alpha1.md) for update instructions.
