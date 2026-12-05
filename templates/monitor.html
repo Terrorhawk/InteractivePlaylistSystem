@@ -6,18 +6,20 @@
 <title>{{ event_name }} · Monitor</title>
 {% include 'theme.html' %}<style>
   html, body { width: 100%; height: 100%; overflow: hidden; }
-  :root { color-scheme: dark; font: 16px/1.4 system-ui, sans-serif; color: var(--ips-text); background: var(--ips-background); }
+  :root { --ips-waveform-drift-duration:{{ monitor_settings.drift_seconds }}s;--ips-waveform-color-duration:{{ monitor_settings.color_seconds }}s; color-scheme: dark; font: 16px/1.4 system-ui, sans-serif; color: var(--ips-text); background: var(--ips-background); }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   body { margin: 0; isolation: isolate; background: radial-gradient(ellipse at 10% 20%, var(--ips-glow_11), transparent 65%), var(--ips-background); }
-  .monitor-waves { position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;overflow:hidden;color:var(--ips-accent); }
-  .waveform-track { transform-box:view-box; }
-  .waveform-tint { color:var(--ips-waveform_secondary);opacity:0; }
-  [data-monitor-background="drift"] .waveform-track { animation:monitor-wave-right 75s linear infinite; }
-  [data-monitor-background="color"] .waveform-tint { animation:monitor-wave-color 24s ease-in-out infinite; }
+  .monitor-waves { position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;overflow:hidden; }
+  .waveform-primary { stop-color:var(--ips-glow); }
+  .waveform-secondary { stop-color:var(--ips-waveform_secondary); }
+  .waveform-track { transform-box:view-box;fill:url(#monitor-waveform-colors);stroke:url(#monitor-waveform-colors); }
+  .waveform-tint { fill:url(#monitor-waveform-colors-reversed);stroke:url(#monitor-waveform-colors-reversed);opacity:0; }
+  [data-monitor-background="drift"] .waveform-track { animation:monitor-wave-right var(--ips-waveform-drift-duration,75s) linear infinite; }
+  [data-monitor-background="color"] .waveform-tint { animation:monitor-wave-color var(--ips-waveform-color-duration,24s) ease-in-out infinite; }
   @keyframes monitor-wave-right { from { transform:translateX(0); } to { transform:translateX(100%); } }
   @keyframes monitor-wave-color { 0%,100% { opacity:0; } 50% { opacity:1; } }
-  .monitor-hidden .monitor-waves g,.monitor-celebrating .monitor-waves g { animation-play-state:paused; }
+  .monitor-hidden .monitor-waves g,.monitor-celebrating .monitor-waves g,.monitor-waveform-paused .monitor-waves g { animation-play-state:paused; }
   @media(prefers-reduced-motion:reduce) { .monitor-waves g { animation:none!important; } }
   .screen { height: 100vh; height: 100dvh; padding: clamp(12px, 2.5vh, 40px); display: grid;
     grid-template-columns: minmax(0, .9fr) minmax(0, 1.15fr); grid-template-rows: auto minmax(0, 1fr) auto;
@@ -63,12 +65,12 @@
   .duration, .score { text-align: right; font-variant-numeric: tabular-nums; font-size: clamp(16px, 2vw, 40px); font-weight: 700; }
   .unit { display: block; color: var(--ips-muted); font-size: clamp(11px, 1vw, 20px); font-weight: 400; }
   .empty { margin-top: 1rem; }
-  #message { min-height: 100vh; display: grid; place-items: center; text-align: center;
+  #message { min-height: 100vh; display: grid; place-items: center; text-align: center; overflow-wrap: anywhere;
     padding: 24px; background: var(--ips-offline); font-size: clamp(20px, 3vw, 48px); }
   @media (max-width: 650px) and (orientation: portrait) { .screen { height: auto; min-height: 100dvh; grid-template-columns: 1fr; grid-template-rows: auto auto minmax(300px, 1fr) auto; } .now { min-height: 400px; } }
-</style>
+.offline-content{width:100%;max-width:1100px;line-height:1.5;overflow-wrap:anywhere}.offline-content p{margin:.75em 0;color:inherit}.offline-content hr{border:0;border-top:1px solid currentColor;opacity:.5;width:80%;margin:1em auto}.offline-content b,.offline-content strong{font-weight:900}</style>
 </head>
-<body{% if monitor_animation %} class="monitor-animation"{% endif %} data-monitor-background="{{ monitor_background }}">
+<body class="monitor-waveform-paused{% if monitor_animation %} monitor-animation{% endif %}" data-monitor-background="{{ monitor_background }}">
 {% include 'monitor_waveforms.html' %}
 <div id="message" role="status">{{ t('Monitor laden…') }}</div>
 <main class="screen" id="screen" hidden>

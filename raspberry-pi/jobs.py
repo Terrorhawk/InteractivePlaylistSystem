@@ -45,6 +45,9 @@ def run(job, execute=subprocess.run):
         elif kind == 'reboot':
             execute(['systemd-run','--unit=ips-monitor-reboot-'+job['id'],'--on-active=15s','--collect','/sbin/shutdown','-r','now'], check=True, timeout=15)
             message = 'Herstart ingepland over 15 seconden.'
+        elif kind == 'shutdown':
+            execute(['systemd-run','--unit=ips-monitor-shutdown-'+job['id'],'--on-active=15s','--collect','/sbin/shutdown','-h','now'], check=True, timeout=15)
+            message = 'Uitschakelen ingepland over 15 seconden.'
         elif kind == 'hostname':
             execute(['hostnamectl','set-hostname',job['value']], check=True, timeout=30)
             message = 'Hostname gewijzigd.'

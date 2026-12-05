@@ -42,6 +42,15 @@ class PiJobTests(unittest.TestCase):
         self.assertEqual(reports[-1][1],'succeeded')
         self.assertIn('15 seconden',reports[-1][2])
 
+    def test_shutdown_schedules_halt_in_fifteen_seconds(self):
+        reports=[];commands=[]
+        with patch.object(jobs, 'progress', side_effect=lambda *args: reports.append(args)):
+            jobs.run({'id':'test','type':'shutdown'}, execute=lambda args,**kwargs:commands.append(args))
+        self.assertIn('--on-active=15s',commands[-1])
+        self.assertEqual(commands[-1][-3:], ['/sbin/shutdown','-h','now'])
+        self.assertEqual(reports[-1][1],'succeeded')
+        self.assertIn('15 seconden',reports[-1][2])
+
     def test_software_waits_for_installer_and_redacts_failure(self):
         reports = []
         def execute(args, **kwargs):

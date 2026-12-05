@@ -4,7 +4,7 @@ import re
 from datetime import datetime, timezone
 
 from flask import abort, g, redirect, render_template, request, session
-from layout import COLORS, new_year_settings, FIREWORK_FIELDS
+from layout import COLORS, new_year_settings, FIREWORK_FIELDS, monitor_settings, MONITOR_TIMING
 
 
 def install_layout(app, query, execute, allowed):
@@ -66,6 +66,18 @@ def install_layout(app, query, execute, allowed):
             background = request.form.get('monitor_background', 'drift' if request.form.get('monitor_animation') == 'yes' else 'static')
             if background not in ('static', 'drift', 'color'):
                 abort(400, 'Ongeldig achtergrondeffect.')
+            monitor_options = monitor_settings(settings)
+            offline_text = request.form.get('offline_text', settings.get('offline_text', '')).strip()
+            live_text = request.form.get('monitor_live_text', monitor_options['live_text']).strip()
+            if len(offline_text) > 300 or len(live_text) > 300:
+                abort(400, 'Monitortekst mag maximaal 300 tekens bevatten.')
+            for key, (_, low, high) in MONITOR_TIMING.items():
+                try:
+                    value = int(request.form.get('waveform_'+key, monitor_options[key]))
+                    if not low <= value <= high: raise ValueError()
+                except (ValueError, TypeError):
+                    abort(400, 'Ongeldige waveform-snelheid.')
+                monitor_options[key] = value
             colors = {}
             for key in COLORS:
                 value = request.form.get(key, '')
@@ -117,8 +129,12 @@ def install_layout(app, query, execute, allowed):
             if preview:
                 # Keep the existing test timeline, but apply newly saved visual settings.
                 preview = {**preview, 'effect': effect, 'fireworks': tuning}
+            settings['offline_text'] = offline_text
             settings['layout'] = {**({'new_year_test': preview} if preview else {}), **colors, 'monitor_qr': request.form.get('monitor_qr') == 'yes',
                                   'monitor_animation': background != 'static', 'monitor_background': background,
+                                  'monitor_live_text': live_text,
+                                  'waveform_drift_seconds': monitor_options['drift_seconds'],
+                                  'waveform_color_seconds': monitor_options['color_seconds'],
                                   'new_year': dict(enabled=request.form.get('new_year_enabled') == 'yes',
                                                    start=start, minutes=minutes, timezone=timezone, text=countdown_text,
                                                    mode=mode, begins=begins, target=target, greeting=greeting, effect=effect, subtitle=subtitle, fireworks=tuning)}

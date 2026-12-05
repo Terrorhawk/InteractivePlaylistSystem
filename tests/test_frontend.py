@@ -82,7 +82,7 @@ assert.equal(clock.now(),20101);
         checks=r"""
 const assert=require('node:assert/strict'),vm=require('node:vm');
 class Element {
- constructor(){this.dataset={};this.children=[];this.style={setProperty(){}};this.classList={toggle(){},add(){},remove(){}};}
+ constructor(){this.dataset={};this.children=[];this.style={values:{},setProperty(key,value){this.values[key]=value}};this.classList={values:new Set(),toggle(key,on){if(on)this.values.add(key);else this.values.delete(key)},add(key){this.values.add(key)},remove(key){this.values.delete(key)},contains(key){return this.values.has(key)}};}
  replaceChildren(...children){this.children=children} append(...children){this.children.push(...children)}
  addEventListener(){} getAttribute(){return null} contains(child){return this.children.includes(child)}
 }
@@ -92,17 +92,39 @@ const sandbox={now:4000,document:{body:element('body'),documentElement:element('
  setTimeout(){},clearTimeout(){},setInterval(){},AbortController,fetch:()=>new Promise(()=>{})};
 sandbox.createMonitorClock=()=>({now:()=>sandbox.now,synchronized:true});vm.createContext(sandbox);
 vm.runInContext(SOURCE,sandbox);
+assert.equal(element('body').classList.contains('monitor-waveform-paused'),true);
 vm.runInContext(`state={online:true,connected:true,playing:false,transitioning:true,transitionUntil:8000,title:'First',artist:'Artist',artwork:'cover',
  monitorQr:true,layout:{qr_foreground:'#000000',qr_background:'#ffffff'},queue:[],fallback:[],position:174,duration:180,serverTime:4000};render()`,sandbox);
 assert.equal(element('title').textContent,'First');assert.equal(element('artist').hidden,false);
 assert.equal(element('artwork').children.length,1);assert.equal(element('idle-status').hidden,true);
 assert.equal(element('player-label').textContent,'Nummerovergang');
+assert.equal(element('body').classList.contains('monitor-waveform-paused'),false);
 for(const mode of ['static','drift','color']){
  vm.runInContext('state.monitorBackground='+JSON.stringify(mode)+';render()',sandbox);
  assert.equal(element('body').dataset.monitorBackground,mode);
+ for(const status of ['paused','stopped']) {
+  vm.runInContext('state.playbackState='+JSON.stringify(status)+';render()',sandbox);
+  assert.equal(element('body').classList.contains('monitor-waveform-paused'),true);
+  vm.runInContext("state.playbackState='playing';state.playing=true;render()",sandbox);
+  assert.equal(element('body').classList.contains('monitor-waveform-paused'),false);
+ }
+ vm.runInContext("state.playing=false;state.playbackState='unknown';render()",sandbox);
+ assert.equal(element('body').classList.contains('monitor-waveform-paused'),false); // Recognized crossover stays active.
+
+ vm.runInContext("state.layout.glow='#f28a36';state.layout.waveform_secondary='#368cf2';render()",sandbox);
+ assert.equal(element('html').style.values['--ips-glow'],'#f28a36');
+ assert.equal(element('html').style.values['--ips-waveform_secondary'],'#368cf2');
 }
 
+vm.runInContext("state.waveformTiming={driftSeconds:120,colorSeconds:48};state.liveText='Live <test> & muziek';state.online=false;render()",sandbox);
+assert.equal(element('html').style.values['--ips-waveform-drift-duration'],'120s');
+assert.equal(element('html').style.values['--ips-waveform-color-duration'],'48s');
+assert.equal(element('title').textContent,'Live <test> & muziek');
+vm.runInContext("state.online=true;state.waveformTiming={driftSeconds:'bad',colorSeconds:0};render()",sandbox);
+assert.equal(element('html').style.values['--ips-waveform-drift-duration'],'75s');
+assert.equal(element('html').style.values['--ips-waveform-color-duration'],'24s');
 sandbox.now=8001;vm.runInContext('render()',sandbox);
+assert.equal(element('body').classList.contains('monitor-waveform-paused'),true);
 assert.equal(element('title').textContent,'Momenteel speelt er niks');assert.equal(element('artist').hidden,true);
 assert.equal(element('artwork').children.length,0);assert.equal(element('idle-status').hidden,false);
 """.replace('SOURCE',json.dumps(source))

@@ -151,6 +151,21 @@ ENGLISH = {' Volgorde opnieuw geschud.': ' Fallback order shuffled.',
                                                                                        'entered fireworks settings. '
                                                                                        'Save to keep them.',
  'De wachtrij': 'The queue',
+ 'De waveform gebruikt Monitor lichteffect en Tweede kleur waveform. Beide kleuren gelden voor alle standen.': 'The '
+                                                                                                               'waveform '
+                                                                                                               'uses '
+                                                                                                               'Monitor '
+                                                                                                               'glow '
+                                                                                                               'and '
+                                                                                                               'Secondary '
+                                                                                                               'waveform '
+                                                                                                               'color. '
+                                                                                                               'Both '
+                                                                                                               'colors '
+                                                                                                               'apply '
+                                                                                                               'to '
+                                                                                                               'every '
+                                                                                                               'mode.',
  'Device koppelen': 'Pair device',
  'Device koppelen ↗': 'Pair device ↗',
  'Deze eventslug is gereserveerd of ongeldig.': 'This event slug is reserved or invalid.',
@@ -203,6 +218,8 @@ ENGLISH = {' Volgorde opnieuw geschud.': ' Fallback order shuffled.',
                                                                                                                                          'will '
                                                                                                                                          'stop. '
                                                                                                                                          'Continue?',
+ 'Een cyclus wisselt naar de tweede kleur en terug. Meer seconden = langzamer.': 'One cycle fades to the second color '
+                                                                                 'and back. More seconds = slower.',
  'Een decoratieve waveform, onafhankelijk van de muziek. Stilstaand is de rustigste keuze voor een Pi. De tweede kleur stel je in bij Kleuren.': 'A '
                                                                                                                                                  'decorative '
                                                                                                                                                  'waveform, '
@@ -279,6 +296,9 @@ ENGLISH = {' Volgorde opnieuw geschud.': ' Fallback order shuffled.',
  'Herstart ingepland over 15 seconden.': 'Restart scheduled in 15 seconds.',
  'Herstart ingepland over één minuut.': 'Restart scheduled in one minute.',
  'Herstarten': 'Restart',
+ 'Ik begrijp dat de Pi wordt uitgeschakeld': 'I understand that the Pi will shut down',
+ 'Uitschakelen ingepland over 15 seconden.': 'Shutdown scheduled in 15 seconds.',
+ 'Pi uitschakelen': 'Shut down Pi',
  'Hervatten': 'Resume',
  'Het apparaat verdwijnt uit Schermen en de servertoegang wordt ingetrokken. Dit stopt de lokale monitorweergave niet.': 'The '
                                                                                                                          'device '
@@ -358,6 +378,7 @@ ENGLISH = {' Volgorde opnieuw geschud.': ' Fallback order shuffled.',
  'Kies een event dat bij deze site hoort.': 'Choose an event belonging to this site.',
  'Kleuren': 'Colors',
  'Kleurrijke explosies met een lage belasting.': 'Colorful bursts with a low load.',
+ 'Kleurwisseling: seconden per cyclus': 'Color change: seconds per cycle',
  'Koppelsleutel': 'Pairing key',
  'Laatst gezien': 'Last seen',
  'Laatste actie': 'Last action',
@@ -367,6 +388,7 @@ ENGLISH = {' Volgorde opnieuw geschud.': ' Fallback order shuffled.',
                                                                                             'on a Pi.',
  'Langzaam naar rechts': 'Slowly move right',
  'Layoutinstellingen': 'Layout settings',
+ 'Enter maakt een nieuwe regel. Opmaak: <b>vet</b>, <i>cursief</i>, <u>onderstreept</u>, <br>, <hr> en <span style="color:#ffcc55">kleur</span>.': 'Enter adds a line break. Formatting: <b>bold</b>, <i>italic</i>, <u>underline</u>, <br>, <hr> and <span style="color:#ffcc55">color</span>.',
  'Leeg laten gebruikt de standaardtekst. Maximaal 300 tekens.': 'Leave blank to use the default message. Up to 300 '
                                                                 'characters.',
  'Leeg laten om de tweede regel te verbergen. Gebruik {year} voor het automatische jaartal.': 'Leave empty to hide the '
@@ -405,6 +427,8 @@ ENGLISH = {' Volgorde opnieuw geschud.': ' Fallback order shuffled.',
                                                                                                      'gradually gain '
                                                                                                      'priority.',
  'Maximale fallbacktrackduur (minuten)': 'Maximum fallback track duration (minutes)',
+ 'Meer seconden = langzamer. Alleen actief bij beweging naar rechts.': 'More seconds = slower. Applies to rightward '
+                                                                       'movement only.',
  'Meldingen achtergrond': 'Notice background',
  'Meldingen rand': 'Notice border',
  'Met een eigen open verzoek kun je niet downvoten.': 'You cannot downvote while you have an active request.',
@@ -420,6 +444,7 @@ ENGLISH = {' Volgorde opnieuw geschud.': ' Fallback order shuffled.',
  'Monitorsoftware bijgewerkt.': 'Monitor software updated.',
  'Monitorsoftware installeren.': 'Installing monitor software.',
  'Monitorstatus niet beschikbaar': 'Monitor status unavailable',
+ 'Monitortekst mag maximaal 300 tekens bevatten.': 'Monitor messages may contain up to 300 characters.',
  'Monitortest gestopt.': 'Monitor test stopped.',
  'Muziekbediening en player koppelen →': 'Music controls and player pairing →',
  'Muziekicoon': 'Music icon',
@@ -447,6 +472,7 @@ ENGLISH = {' Volgorde opnieuw geschud.': ' Fallback order shuffled.',
                                                                                                                                                                'live '
                                                                                                                                                                'show.',
  'Naar liveshow': 'Start live show',
+ 'Naar rechts: seconden per ronde': 'Move right: seconds per loop',
  'Netwerk': 'Network',
  'Niet toegewezen': 'Unassigned',
  'Nieuw event': 'New event',
@@ -470,6 +496,7 @@ ENGLISH = {' Volgorde opnieuw geschud.': ' Fallback order shuffled.',
  'OS-upgrade klaar; herstart ingepland over 15 seconden.': 'OS upgrade completed; restart scheduled in 15 seconds.',
  'OS-upgrade klaar; herstart ingepland over één minuut.': 'OS upgrade completed; restart scheduled in one minute.',
  'Offline achtergrond': 'Offline background',
+ 'Offlinetekst en monitorweergave aanpassen →': 'Edit offline message and monitor appearance →',
  'Offlinetekst mag maximaal 300 tekens bevatten.': 'The offline message may contain up to 300 characters.',
  'Onbekend': 'Unknown',
  'Ongeldig achtergrondeffect.': 'Invalid background effect.',
@@ -479,6 +506,7 @@ ENGLISH = {' Volgorde opnieuw geschud.': ' Fallback order shuffled.',
  'Ongeldige playlist-ID.': 'Invalid playlist ID.',
  'Ongeldige toewijzing.': 'Invalid role assignment.',
  'Ongeldige vuurwerkinstellingen.': 'Invalid fireworks settings.',
+ 'Ongeldige waveform-snelheid.': 'Invalid waveform speed.',
  'Op 31 december verschijnt de countdown. Na middernacht volgen HAPPY NEW YEAR en vuurwerk, daarna keert de normale monitor automatisch terug. De muziek blijft doorspelen.': 'On '
                                                                                                                                                                               'December '
                                                                                                                                                                               '31 '
@@ -573,6 +601,8 @@ ENGLISH = {' Volgorde opnieuw geschud.': ' Fallback order shuffled.',
  'Stickernaam': 'Display name',
  'Stilstaand': 'Static',
  'Tekst': 'Text',
+ 'Tekst bij jukebox offline': 'Jukebox offline message',
+ 'Tekst bij liveshow': 'Live show message',
  'Tekst boven de countdown': 'Text above the countdown',
  'Tekst op accentknoppen': 'Accent button text',
  'Tekst op de offlinepagina': 'Offline page message',

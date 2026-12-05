@@ -16,7 +16,9 @@ If no network is available, the agent waits 30 seconds for saved Wi-Fi or Ethern
 
 ## Remote management
 
-Tiles report hostname, board model, serial, MAC, IP, active network, OS, architecture, installed IPS monitor version, pending OS updates, and last heartbeat. The installed monitor version is compared with the IPS server release. Admin actions can change the hostname, rotate the `ips` password, update the OS and reboot, update the monitor agent, or reboot. OS upgrades reboot only after a successful upgrade.
+Tiles report hostname, board model, serial, MAC, IP, active network, OS, architecture, installed IPS monitor version, pending OS updates, and last heartbeat. The installed monitor version is compared with the IPS server release. Admin actions can change the hostname, rotate the `ips` password, update the OS and reboot, update the monitor agent, reboot, or shut down the Pi. Shutdown is scheduled 15 seconds after the worker reports success. OS upgrades reboot only after a successful upgrade.
+
+A remote shutdown provides a graceful power-off when the Pi is reachable. It does not protect against unexpected power loss or someone pulling the plug; the device still needs a suitable UPS for that, or a separately designed read-only filesystem configuration. Do not remove power until the Pi has shut down.
 
 ## Raspberry Pi compatibility
 

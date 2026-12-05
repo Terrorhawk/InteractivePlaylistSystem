@@ -45,6 +45,23 @@ def monitor_background(settings):
     return 'drift' if saved.get('monitor_animation', False) else 'static'
 
 
+MONITOR_TIMING = {'drift_seconds': (75, 10, 300), 'color_seconds': (24, 4, 120)}
+
+
+def monitor_settings(settings):
+    saved = settings.get('layout', {})
+    if not isinstance(saved, dict): saved = {}
+    result = {}
+    for key, (default, low, high) in MONITOR_TIMING.items():
+        value = saved.get('waveform_'+key, default)
+        result[key] = value if type(value) is int and low <= value <= high else default
+    offline = settings.get('offline_text', '')
+    result['offline_text'] = offline if isinstance(offline, str) and offline != 'Jukebox offline op dit moment' else ''
+    live = saved.get('monitor_live_text', '')
+    result['live_text'] = live if isinstance(live, str) else ''
+    return result
+
+
 # Integer settings shared by form validation and both local renderers.
 FIREWORK_FIELDS = {
     'fps': ('Beelden per seconde', 5, 30),

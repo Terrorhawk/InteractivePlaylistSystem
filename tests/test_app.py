@@ -114,6 +114,22 @@ class ManagementTests(unittest.TestCase):
         self.client.post(path, headers=headers, json={'ok':True})
         self.assertIn(b'Uitvoering niet bevestigd', self.client.get('/manage/screens-state').data)
 
+    def test_monitor_shutdown_requires_confirmation_and_is_delivered(self):
+        device='f'*32
+        enrolled=self.client.post('/api/monitor/v1/enroll',json={'id':device}).json
+        headers={'Authorization':'Bearer '+enrolled['secret']}
+        heartbeat='/api/monitor/v1/'+device+'/heartbeat'
+        self.assertEqual(self.post(self.client,'/manage',action='monitor_command',target=device,command='shutdown').status_code,400)
+        self.assertIsNone(self.client.post(heartbeat,headers=headers,json={}).json['command'])
+        guest=self.app.test_client();self.post(guest,'/manage',action='monitor_command',target=device,command='shutdown',confirm_shutdown='yes')
+        self.assertIsNone(self.client.post(heartbeat,headers=headers,json={}).json['command'])
+        self.assertEqual(self.post(self.client,'/manage',action='monitor_command',target=device,command='shutdown',confirm_shutdown='yes').status_code,302)
+        command=self.client.post(heartbeat,headers=headers,json={}).json['command']
+        self.assertEqual(command['type'],'shutdown')
+        result=self.client.post('/api/monitor/v1/'+device+'/command-result',headers=headers,json={'id':command['id'],'state':'succeeded','message':'Uitschakelen ingepland over 15 seconden.'})
+        self.assertEqual(result.status_code,200)
+        self.assertIn(b'Uitschakelen ingepland over 15 seconden.',self.client.get('/manage/screens-state').data)
+
     def test_old_software_update_confirmed_by_version(self):
         from release_info import VERSION
         device = 'd'*32

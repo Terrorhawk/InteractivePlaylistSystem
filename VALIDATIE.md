@@ -1,5 +1,15 @@
 # Validatie alpha2
 
+## 0.2.20-alpha3 — herstel na langdurige stop (4 december 2026)
+
+- Ontbrekende `IDENTIFIER`-import in playbackherstel gereproduceerd als `NameError` voor `stalled` en `not-started`.
+- Via lokale HTTP-routes: afspelen, expliciet stoppen, testklok acht uur vooruit, opnieuw starten en een herstelmelding aanbieden. Start/ACK lukten, maar sync gaf vóór de correctie HTTP 500. De bijbehorende status werd daardoor niet opgeslagen. Na de importcorrectie slaagt sync met HTTP 200 en wordt de actuele trackstatus bewaard.
+- Vijf gerichte regressietests: beide herstelsoorten met idempotente herhaling, gezond hervatten, ongeldige fout-ID en behoud van expliciete stop. Vier tests reproduceerden de HTTP 500 vóór de runtimefix; alle vijf slagen na de correctie.
+- Volledige lokale suite: 109 tests uitgevoerd, 107 geslaagd, 2 MariaDB-integratietests bewust overgeslagen wegens ontbrekende geautoriseerde testserver; geen fouten of mislukkingen.
+- Productiesyntax en distributie-inhoud vallen onder de lokale tests. Docker-build/start, echte MariaDB-locking en een fysieke iPad-duurtest zijn niet uitgevoerd. De iOS-bronnen en bestaande IPA's zijn niet gewijzigd.
+
+Onderstaande oudere resultaten blijven historische validatie van hun genoemde versies.
+
 Uitgevoerd op 4 november 2026:
 
 - 53 lokale tests tegen de volledige nieuwe Flask-routes, met een SQLite-testdatabase en de echte qrcode-package. Inclusief wachtwoorden van 8 tekens accepteren, 7 tekens weigeren en een nummerlink zonder playlist-ID herkenbaar afwijzen.

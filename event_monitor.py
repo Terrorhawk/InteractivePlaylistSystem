@@ -1,10 +1,12 @@
 """Event monitor presentation. The event store owns its transaction."""
 
-from layout import event_layout, new_year_schedule, monitor_background
+from offline_format import offline_html
+from layout import event_layout, new_year_schedule, monitor_background, monitor_settings
 from flask import abort, g, jsonify, render_template, request, session
 
 
 from media import track_artist, monitor_artwork
+from i18n import translate
 
 
 from catalogue_service import catalogue
@@ -39,8 +41,11 @@ def install_event_monitor(app, bridge, allowed, offline_message):
     @app.get('/<slug>/state')
     def state(slug, monitor=False):
         admin = not monitor and allowed(event=g.event)
+        profile = monitor_settings(bridge.ns['settings']) if monitor else None
+        display = dict(liveText=profile['live_text'] or translate('Liveshow actief', app.jinja_env.globals['ips_language']),
+                       waveformTiming=dict(driftSeconds=profile['drift_seconds'], colorSeconds=profile['color_seconds'])) if monitor else {}
         if bridge.ns['visitor_offline'] and not admin:
-            return jsonify(offline=True,offlineText=offline_message(), **({'newYear': new_year_schedule(bridge.ns['settings']), 'serverTime': bridge.now()} if monitor else {}))
+            return jsonify(offline=True,offlineText=offline_message(),offlineHtml=str(offline_html(offline_message())), **display, **({'newYear': new_year_schedule(bridge.ns['settings']), 'serverTime': bridge.now()} if monitor else {}))
         snapshot = bridge.snapshot()
         player = dict(snapshot['status'] or {})
         if not admin:
@@ -105,7 +110,7 @@ def install_event_monitor(app, bridge, allowed, offline_message):
             server_stamp = bridge.now()
             if displaying:
                 position += max(0, (server_stamp-display_player['receivedAt'])/1000)
-            return jsonify(newYear=new_year_schedule(bridge.ns['settings']), serverTime=server_stamp, layout=colors, monitorQr=show_qr, monitorAnimation=monitor_background(bridge.ns['settings']) != 'static', monitorBackground=monitor_background(bridge.ns['settings']), online=snapshot['online'], connected=snapshot['connected'],
+            return jsonify(**display, newYear=new_year_schedule(bridge.ns['settings']), serverTime=server_stamp, layout=colors, monitorQr=show_qr, monitorAnimation=monitor_background(bridge.ns['settings']) != 'static', monitorBackground=monitor_background(bridge.ns['settings']), online=snapshot['online'], connected=snapshot['connected'],
                            title=metadata.get('display_title', current.get('title')) if displaying else None, artist=metadata.get('artist', '') if displaying else '',
                            playbackState=player.get('playbackState', 'unknown') if snapshot['connected'] else 'unknown',
                            artwork=monitor_artwork(artwork) if displaying else None, artworkFallback=artwork if displaying else None,

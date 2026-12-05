@@ -70,6 +70,13 @@ function render() {
   document.body.dataset.monitorBackground = ['static','drift','color'].includes(background) ? background : 'static';
   document.body.classList.toggle('monitor-hidden', document.hidden);
   document.body.classList.toggle('monitor-celebrating', !!celebration(state?.newYear, clockNow));
+  const timing = state?.waveformTiming || {};
+  const duration = (value, low, high, fallback) => typeof value === 'number' && Number.isFinite(value) && value >= low && value <= high ? value : fallback;
+  document.documentElement.style.setProperty('--ips-waveform-drift-duration', duration(timing.driftSeconds,10,300,75)+'s');
+  document.documentElement.style.setProperty('--ips-waveform-color-duration', duration(timing.colorSeconds,4,120,24)+'s');
+  const transitioning = !!state?.transitioning && Number.isFinite(state.transitionUntil) && clockNow < state.transitionUntil;
+  const active = !!(state?.online && state.connected && (state.playing || transitioning));
+  document.body.classList.toggle('monitor-waveform-paused', !active || state?.offline || ['paused','stopped'].includes(state.playbackState));
   if (!state || state.offline) return;
   if (state.layout) {
     for (const [key,value] of Object.entries(state.layout)) {
@@ -80,12 +87,10 @@ function render() {
   byId('visitor-vote').hidden = !state.monitorQr;
   const qrUrl = {{ url_for('visitor_qr', slug=slug)|tojson }} + '?scheme=' + location.protocol.slice(0,-1) + '&fg=' + encodeURIComponent(state.layout.qr_foreground) + '&bg=' + encodeURIComponent(state.layout.qr_background);
   if (state.monitorQr && byId('vote-qr').getAttribute('src') !== qrUrl) byId('vote-qr').src = qrUrl;
-  const transitioning = !!state.transitioning && Number.isFinite(state.transitionUntil) && clockNow < state.transitionUntil;
-  const active = state.online && state.connected && (state.playing || transitioning);
   showArtwork(active ? state.artwork : null, active ? state.artworkFallback : null);
   byId('player-label').textContent = !state.online ? {{ t('Liveshow')|tojson }} :
     !state.connected ? {{ t('Speler niet bereikbaar')|tojson }} : transitioning ? {{ t('Nummerovergang')|tojson }} : active ? {{ t('Nu aan het spelen')|tojson }} : '';
-  byId('title').textContent = !state.online ? {{ t('Liveshow actief')|tojson }} :
+  byId('title').textContent = !state.online ? (state.liveText || {{ t('Liveshow actief')|tojson }}) :
     !state.connected ? {{ t('Even geen muziekstatus')|tojson }} : active ? (state.title || {{ t('Nu aan het spelen')|tojson }}) : {{ t('Momenteel speelt er niks')|tojson }};
   byId('artist').textContent = active ? state.artist || '' : '';
   byId('artist').hidden = !active || !state.artist;
@@ -149,7 +154,10 @@ async function poll() {
     try { localStorage.setItem('ips-monitor-state', JSON.stringify(state)); } catch (_) {}
     byId('screen').hidden = Boolean(state.offline);
     byId('message').hidden = !state.offline;
-    if (state.offline) byId('message').textContent = state.offlineText;
+    if (state.offline) {
+      if (typeof state.offlineHtml === 'string') byId('message').innerHTML = '<div class="offline-content">'+state.offlineHtml+'</div>';
+      else byId('message').textContent = state.offlineText;
+    }
     render();
   } catch (error) {
     if (!state) {

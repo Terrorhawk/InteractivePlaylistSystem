@@ -80,8 +80,10 @@ def install_admin(app, query, execute, allowed, require_global, page, admin_path
                         (event_id or None, request.form.get('name', '').strip()[:120] or 'Raspberry Pi monitor', device_id))
             elif action == 'monitor_command':
                 device_id, command = request.form.get('target',''), request.form.get('command','')
-                if command not in ('os_update','software_update','reboot','hostname','password'):
+                if command not in ('os_update','software_update','reboot','shutdown','hostname','password'):
                     abort(400, 'Ongeldige opdracht.')
+                if command == 'shutdown' and request.form.get('confirm_shutdown') != 'yes':
+                    abort(400, 'Bevestig het uitschakelen expliciet.')
                 device = query('SELECT * FROM monitor_devices WHERE id=?', (device_id,), one=True)
                 if not device:
                     abort(404)

@@ -5,7 +5,7 @@ from threading import Lock
 from time import monotonic
 from urllib.request import Request, urlopen
 
-VERSION = '0.2.20-alpha1'
+VERSION = '0.2.20-alpha5'
 REPOSITORY = 'Terrorhawk/InteractivePlaylistSystem'
 RELEASES_URL = f'https://github.com/{REPOSITORY}/releases'
 _lock = Lock()

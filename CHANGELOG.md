@@ -1,6 +1,32 @@
 # Changes since 0.2.12 Alpha2
 
-This covers the changes after the GitHub release named **Interactive Playlist System 0.2.12 Alpha2**, through **0.2.20-alpha1**. That earlier release uses the tag `v0.2.12-alpha1`.
+This covers the changes after the GitHub release named **Interactive Playlist System 0.2.12 Alpha2**, through **0.2.20-alpha5**. That earlier release uses the tag `v0.2.12-alpha1`.
+
+## 0.2.20-alpha5
+
+- Added a confirmed shutdown action to the Pi management page. The updated Pi worker schedules a graceful power-off after 15 seconds and reports that it has been scheduled.
+- Waveform movement and color effects pause when playback is paused or stopped and resume when music returns. Recognized crossovers remain active.
+- Included the current Pi software payload and all alpha4 offline-message formatting and alpha3 playback-recovery fixes.
+
+## 0.2.20-alpha4
+
+- Offline messages now preserve Enter and blank lines on both the visitor page and monitor.
+- Added restricted HTML formatting: bold, italic, underline, paragraphs, line breaks, horizontal rules and text colors. Supported colors are named colors or 3/6-digit hex values; scripts, URLs and extra attributes are not enabled.
+- Initial rendering and live updates use the same server-sanitized notice. A single content block keeps formatted notices centered correctly.
+- Added formatting guidance in Dutch and English and included all alpha3 playback-recovery fixes.
+
+## 0.2.20-alpha3
+
+- Fixed a missing `IDENTIFIER` import in playback recovery. A `stalled` or `not-started` observation could raise `NameError`, turn sync into HTTP 500 and prevent current-track/status updates from being persisted, even though a player had already started music.
+- Added regression coverage for restarting after an eight-hour simulated stop, both recovery kinds, retry idempotency, invalid fault IDs, a healthy restart and preservation of an explicit stop.
+- No database schema, iOS addon or Pi agent behavior changes.
+
+## 0.2.20-alpha2
+
+- Waveforms now use both Monitor glow and Secondary waveform color in every mode, including rightward movement. Color-only mode fades between the two-tone gradient and its reversed colors.
+- Added separate per-event controls for rightward movement speed (10–300 seconds per loop) and color changes (4–120 seconds per cycle). Higher values mean slower animation; open monitors receive changes automatically.
+- Moved the existing custom offline message to Layout settings → Monitor and added a custom liveshow message. Leaving either field empty restores its translated default. The existing offline message remains shared with the visitor page.
+- Retained the current Pi agent and complete installer payload.
 
 ## 0.2.20-alpha1
 
@@ -54,7 +80,7 @@ This covers the changes after the GitHub release named **Interactive Playlist Sy
 
 ## Updating
 
-- Back up and retain `.env`, the existing database and its volume. No new database migration or iOS-player update is required for 0.2.20-alpha1.
+- Back up and retain `.env`, the existing database and its volume. No new database migration or iOS-player update is required for 0.2.20-alpha2.
 - Replace the server source with the complete ZIP and rebuild the container using your existing Compose configuration.
 - Reload all open `/monitor` pages, including those on Raspberry Pi devices, to load the new JavaScript.
 - Update Pi monitor software from Screens to receive agent/installer changes. Review the Pi installation instructions before applying appliance changes.

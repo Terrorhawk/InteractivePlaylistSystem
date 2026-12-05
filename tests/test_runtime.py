@@ -251,13 +251,60 @@ class RuntimeTests(unittest.TestCase):
         self.assertFalse(self.client.get('/party/monitor/state').json['monitorAnimation'])
         self.assertEqual(self.post(self.client, '/party/layout', revision=1, monitor_animation='yes', **colors).status_code, 302)
         self.assertTrue(self.client.get('/party/monitor/state').json['monitorAnimation'])
-        self.assertIn(b'class="monitor-animation"', self.client.get('/party/monitor').data)
+        self.assertRegex(self.client.get('/party/monitor').data, rb'<body[^>]*class="[^"]*\bmonitor-animation\b[^"]*"')
         self.assertEqual(self.post(self.client, '/party/layout', revision=2, **colors).status_code, 302)
         self.assertFalse(self.client.get('/party/monitor/state').json['monitorAnimation'])
+
+    def test_monitor_messages_and_waveform_timing_preserve_existing_settings(self):
+        from layout import COLORS
+        colors={key:value[1] for key,value in COLORS.items()}
+        self.event(revision=1,offline_text='Bestaande offline tekst')
+        form=self.client.get('/party/layout').get_data(as_text=True)
+        self.assertIn('Bestaande offline tekst',form)
+        self.assertIn('name="offline_text"',form)
+        self.assertNotIn('name="offline_text"',self.client.get('/party/settings').get_data(as_text=True))
+        self.assertEqual(self.post(self.client,'/party/layout',revision=2,**colors,monitor_background='color',
+                                  offline_text='We zijn offline <test>',monitor_live_text='Live <test> & muziek',
+                                  waveform_drift_seconds='120',waveform_color_seconds='48').status_code,302)
+        self.event(revision=3)  # Editing request rules must not erase the moved text/settings.
+        self.post(self.client,'/party/control',action='liveshow')
+        state=self.client.get('/party/monitor/state').json
+        self.assertFalse(state['online']);self.assertEqual(state['liveText'],'Live <test> & muziek')
+        self.assertEqual(state['waveformTiming'],dict(driftSeconds=120,colorSeconds=48))
+        self.post(self.client,'/party/control',action='offline')
+        monitor=self.client.get('/party/monitor/state').json
+        self.assertTrue(monitor['offline']);self.assertEqual(monitor['offlineText'],'We zijn offline <test>')
+        self.assertEqual(monitor['waveformTiming'],dict(driftSeconds=120,colorSeconds=48))
+        self.assertEqual(self.app.test_client().get('/party/state').json,dict(offline=True,offlineText='We zijn offline <test>',offlineHtml='We zijn offline &lt;test&gt;'))
+        self.event('other')
+        other=self.client.get('/other/monitor/state').json
+        self.assertEqual(other['waveformTiming'],dict(driftSeconds=75,colorSeconds=24))
+        self.assertEqual(other['liveText'],'Liveshow actief')
+
+    def test_monitor_text_and_timing_validation_and_reset(self):
+        from layout import COLORS
+        colors={key:value[1] for key,value in COLORS.items()}
+        for fields in [dict(offline_text='x'*301),dict(monitor_live_text='x'*301),
+                       dict(waveform_drift_seconds='9'),dict(waveform_drift_seconds='301'),
+                       dict(waveform_drift_seconds='bad'),dict(waveform_color_seconds='3'),
+                       dict(waveform_color_seconds='121')]:
+            with self.subTest(fields=fields):
+                self.assertEqual(self.post(self.client,'/party/layout',revision=1,**colors,**fields).status_code,400)
+        for revision,drift,color in [(1,10,4),(2,300,120)]:
+            self.assertEqual(self.post(self.client,'/party/layout',revision=revision,**colors,
+                                      waveform_drift_seconds=drift,waveform_color_seconds=color).status_code,302)
+            self.assertEqual(self.client.get('/party/monitor/state').json['waveformTiming'],dict(driftSeconds=drift,colorSeconds=color))
+        self.assertEqual(self.post(self.client,'/party/layout',revision=3,**colors,offline_text='',monitor_live_text='').status_code,302)
+        self.post(self.client,'/party/control',action='offline')
+        state=self.client.get('/party/monitor/state').json
+        self.assertEqual(state['offlineText'],'Jukebox offline op dit moment')
+        self.assertEqual(state['liveText'],'Liveshow actief')
+        self.assertEqual(state['waveformTiming'],dict(driftSeconds=300,colorSeconds=120))
 
     def test_waveform_background_modes_and_invalid_update(self):
         from layout import COLORS
         colors={key:value[1] for key,value in COLORS.items()}
+        colors.update(glow='#f28a36',waveform_secondary='#368cf2')
         self.assertEqual(self.client.get('/party/monitor/state').json['monitorBackground'],'static')
         for revision,mode in enumerate(('drift','color','static'),1):
             with self.subTest(mode=mode):
@@ -267,9 +314,13 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual(state['monitorBackground'],mode)
                 self.assertEqual(state['monitorAnimation'],mode!='static')
                 self.assertEqual(state['layout']['waveform_secondary'],colors['waveform_secondary'])
+                self.assertEqual(state['layout']['glow'],colors['glow'])
                 page=self.client.get('/party/monitor').get_data(as_text=True)
                 self.assertIn('data-monitor-background="'+mode+'"',page)
                 self.assertIn('id="monitor-waveform-tile"',page)
+                self.assertIn('id="monitor-waveform-colors"',page)
+                self.assertIn('--ips-glow: '+colors['glow'],page)
+                self.assertIn('--ips-waveform_secondary: '+colors['waveform_secondary'],page)
         self.assertEqual(self.post(self.client,'/party/layout',revision=4,
                                   monitor_background='invalid',**colors).status_code,400)
         self.assertEqual(self.client.get('/party/monitor/state').json['monitorBackground'],'static')
@@ -487,7 +538,7 @@ class RuntimeTests(unittest.TestCase):
         self.post(self.client, '/party/control', action='offline')
         self.assertTrue(self.client.get('/party/api/ips/v1/manage').json['auto'])
         guest=self.app.test_client()
-        self.assertEqual(guest.get('/party/state').json, {'offline':True,'offlineText':'Jukebox offline op dit moment'})
+        self.assertEqual(guest.get('/party/state').json, {'offline':True,'offlineText':'Jukebox offline op dit moment','offlineHtml':'Jukebox offline op dit moment'})
         self.assertEqual(self.add(B, guest).status_code,409)
         self.post(self.client, '/party/control', action='offline')
         self.assertFalse(guest.get('/party/state').json['offline'])

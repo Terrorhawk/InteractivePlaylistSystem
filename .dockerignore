@@ -39,3 +39,5 @@ raspberry-pi/**/__pycache__/
 
 !catalogue_service.py
 !event_monitor.py
+
+!offline_format.py

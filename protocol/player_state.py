@@ -1,7 +1,7 @@
 """Existing configuration, fallback reconciliation and bounded recovery rules. No HTTP or commit ownership."""
 import hashlib
 import json
-from .ips_remote import VIDEO
+from .ips_remote import IDENTIFIER, VIDEO
 
 def configuration(bridge, version=None):
     # Preserve the server's shuffled order; no catalogue or browser credentials.
