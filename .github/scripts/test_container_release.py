@@ -1,7 +1,7 @@
 import tempfile
 from pathlib import Path
 import unittest
-from container_release import check_version, select_release
+from container_release import check_version, select_alpha_push, select_release
 
 
 class ReleaseSelectionTests(unittest.TestCase):
@@ -31,6 +31,19 @@ class ReleaseSelectionTests(unittest.TestCase):
             check_version(path, "0.2.20-alpha5")
             with self.assertRaises(ValueError):
                 check_version(path, "0.2.21-alpha2")
+
+    def test_alpha_push_requires_main_exact_commit_and_alpha_version(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "release_info.py"
+            path.write_text("VERSION='0.2.21-alpha3'\n", encoding="utf-8")
+            event = dict(ref="refs/heads/main", after="a" * 40)
+            self.assertEqual(select_alpha_push(event, path), ("a" * 40, "0.2.21-alpha3"))
+            for bad in [dict(ref="refs/heads/other", after="a" * 40), dict(ref="refs/heads/main", after="main")]:
+                with self.assertRaises(ValueError):
+                    select_alpha_push(bad, path)
+            path.write_text("VERSION='0.2.21'\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                select_alpha_push(event, path)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,62 @@
+Window.SetBackgroundTopColor (0, 0, 0);
+Window.SetBackgroundBottomColor (0, 0, 0);
+
+reference_width = 1280;
+reference_height = 720;
+window_width = Window.GetWidth();
+window_height = Window.GetHeight();
+scale = window_width / reference_width;
+if (window_height / reference_height < scale)
+    scale = window_height / reference_height;
+background_width = Math.Int(reference_width * scale);
+background_height = Math.Int(reference_height * scale);
+offset_x = Math.Int((window_width - background_width) / 2);
+offset_y = Math.Int((window_height - background_height) / 2);
+
+background_image = Image("ips-plymouth-1280x720.png").Scale(background_width, background_height);
+background_sprite = Sprite();
+background_sprite.SetImage(background_image);
+background_sprite.SetPosition(offset_x, offset_y, 0);
+
+cover_width = Math.Int(382 * scale);
+cover_height = Math.Int(9 * scale);
+bar_height = Math.Int(5 * scale);
+bar_x = offset_x + Math.Int(449 * scale);
+cover_y = offset_y + Math.Int(365 * scale);
+bar_y = offset_y + Math.Int(367 * scale);
+
+cover_image = Image("ips-plymouth-cover.png").Scale(cover_width, cover_height);
+cover_sprite = Sprite();
+cover_sprite.SetImage(cover_image);
+cover_sprite.SetPosition(bar_x, cover_y, 1);
+
+track_image = Image("ips-plymouth-track.png").Scale(cover_width, bar_height);
+track_sprite = Sprite();
+track_sprite.SetImage(track_image);
+track_sprite.SetPosition(bar_x, bar_y, 2);
+
+progress_width = cover_width;
+progress_image = Image("ips-plymouth-fill.png").Scale(progress_width, bar_height);
+progress_sprite = Sprite();
+progress_sprite.SetImage(progress_image.Scale(1, bar_height));
+progress_sprite.SetPosition(bar_x, bar_y, 3);
+progress_sprite.SetOpacity(0);
+global.last_progress_width = 0;
+
+fun boot_progress_callback (time, progress) {
+    if (progress < 0) progress = 0;
+    if (progress > 1) progress = 1;
+    width = Math.Int(progress_width * progress);
+    if (width < 1) {
+        progress_sprite.SetOpacity(0);
+        global.last_progress_width = 0;
+        return;
+    }
+    if (width != global.last_progress_width) {
+        progress_sprite.SetImage(progress_image.Scale(width, bar_height));
+        progress_sprite.SetOpacity(1);
+        global.last_progress_width = width;
+    }
+}
+
+Plymouth.SetBootProgressFunction(boot_progress_callback);

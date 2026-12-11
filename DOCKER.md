@@ -2,14 +2,14 @@
 
 Image: `ghcr.io/terrorhawk/interactiveplaylistsystem` ([packages](https://github.com/Terrorhawk/InteractivePlaylistSystem/pkgs/container/interactiveplaylistsystem)). Supports **linux/amd64** (Intel/AMD Synology and Debian VMs) and **linux/arm64**. This is the IPS server image; Pi displays still use the separate monitor installer.
 
-Use a specific version, without the leading `v`, for example `0.2.20-alpha5`. Only published GitHub releases get an image. Local builds or changes waiting for a release are not included. **Do not switch to an older image if your installation already runs a newer alpha.**
+Use a specific version, without the leading `v`, for example `0.2.21-alpha3`. Published GitHub releases and explicitly versioned alpha commits on main get an image. Unpublished local changes are not included. **Do not switch to an older image if your installation already runs a newer alpha.**
 
 ## Existing MariaDB: Synology or Debian Compose
 
 Keep `compose.registry.external-db.yaml` and your existing `.env` in the same project directory. Keep every existing setting, especially `IPS_SECRET_KEY`, the database connection and `IPS_ADMIN_URL`. Add or update:
 
 ```dotenv
-IPS_IMAGE_TAG=0.2.20-alpha5
+IPS_IMAGE_TAG=0.2.21-alpha3
 ```
 
 For a new installation, start with `.env.external-db.example` and fill in the values. The database host must be reachable **from the container**; `localhost` refers to the container, not the NAS or VM.
@@ -57,10 +57,10 @@ Retain the same Compose project name when switching an existing installation, so
 
 ## Publishing images (maintainers)
 
-The **Publish Docker image** GitHub Actions workflow runs when a GitHub release or prerelease is published. Push the complete versioned server sources to `main` first, then create the release with its tag at that commit. The tag (optional `v` prefix) must match `VERSION` in `release_info.py`, for example `v0.2.21-alpha3` / `0.2.21-alpha3`.
+The **Publish Docker image** GitHub Actions workflow runs when a GitHub release or prerelease is published. A versioned alpha can also be published directly by pushing its complete sources and updated `release_info.py` to `main`; this checks out that exact commit, not a moving branch. It does not create a GitHub release. Stable/beta/rc builds still require a published release. Push the complete versioned server sources to `main` first, then create the release with its tag at that commit. The tag (optional `v` prefix) must match `VERSION` in `release_info.py`, for example `v0.2.21-alpha3` / `0.2.21-alpha3`.
 
-The workflow checks out the **release tag**, runs the server/frontend tests, builds and smoke-tests the image, then publishes AMD64/ARM64 variants to GHCR. It uses GitHub's built-in `GITHUB_TOKEN` with package write permission; no Docker Hub account or personal access token is required. Images are tagged with their exact version; prereleases never replace a `latest` tag. The run summary contains the image digest.
+The workflow checks out the **release tag** (or exact main commit for an alpha preview), runs the server/frontend tests, builds and smoke-tests the image, then publishes AMD64/ARM64 variants to GHCR. It uses GitHub's built-in `GITHUB_TOKEN` with package write permission; no Docker Hub account or personal access token is required. Images are tagged with their exact version; prereleases never replace a `latest` tag. The run summary contains the image digest.
 
-To backfill an existing release, open **Actions → Publish Docker image → Run workflow**, select `main`, and enter its published tag. A blank tag chooses the newest published versioned release, including prereleases. Installing/updating this workflow also backfills that release automatically. Drafts, branch names and mismatched versions are rejected. The workflow does not create releases, deploy containers or update Pi devices.
+To backfill an existing release, open **Actions → Publish Docker image → Run workflow**, select `main`, and enter its published tag. A blank tag chooses the newest published versioned release, including prereleases. Changes to the publication workflow rebuild the current versioned alpha on main. Use the manual published-tag option to backfill an older release. Drafts, branch names and mismatched versions are rejected. The workflow does not create releases, deploy containers or update Pi devices.
 
 The IPS package is **public**, and anonymous access to the first image was verified. Synology and Portainer need no registry login. For a fork or a new package, verify its visibility after the first publication; if it is private, use **Package settings → Change visibility → Public** once. If GitHub blocks workflow creation or package publication, check that Actions are enabled and this repository may publish packages. See [GitHub's package visibility guidance](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility).

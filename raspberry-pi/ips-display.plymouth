@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=IPS monitor
+Description=Interactive Playlist System monitor startup
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/ips-display
+ScriptFile=/usr/share/plymouth/themes/ips-display/ips-display.script

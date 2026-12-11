@@ -41,3 +41,6 @@ raspberry-pi/**/__pycache__/
 !event_monitor.py
 
 !offline_format.py
+
+!narrowcasting.py
+!narrowcast_routes.py

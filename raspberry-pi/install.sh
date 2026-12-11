@@ -11,7 +11,8 @@ fi
 
 # A standalone copy downloaded with curl has no sibling files. Fetch the
 # installer payload from the same server release before changing the system.
-for payload in agent.py launcher.py jobs.py setup.html; do
+for payload in agent.py launcher.py jobs.py setup.html ips-display.plymouth ips-display.script \
+  ips-plymouth-1280x720.png ips-plymouth-cover.png ips-plymouth-track.png ips-plymouth-fill.png; do
   if [[ ! -s "$SCRIPT_DIR/$payload" ]]; then
     curl -fsSL "$SERVER_URL/api/monitor/v1/software/$payload" -o "$SCRIPT_DIR/$payload"
   fi
@@ -31,7 +32,7 @@ systemctl disable --now apt-daily.timer apt-daily-upgrade.timer 2>/dev/null || t
 
 apt-get update
 apt-get install -y --no-install-recommends \
-  chromium dnsmasq network-manager openbox python3 raspi-config systemd-timesyncd unclutter-xfixes \
+  chromium dnsmasq network-manager openbox plymouth plymouth-themes python3 raspi-config systemd-timesyncd unclutter-xfixes \
   x11-xserver-utils xinit xserver-xorg xserver-xorg-input-libinput \
   xserver-xorg-video-fbdev
 
@@ -51,7 +52,7 @@ fi
 # No camera is used by the signage player. Raspberry Pi OS otherwise probes
 # camera hardware during boot. Add an [all] override so it wins over earlier sections.
 sed -i '/^camera_auto_detect=/d' "$BOOT_CONFIG"
-printf '\n[all]\ncamera_auto_detect=0\n' >>"$BOOT_CONFIG"
+printf '\n[all]\ncamera_auto_detect=0\ndisable_splash=1\n' >>"$BOOT_CONFIG"
 
 # Keep boot text visible indefinitely too; X11 blanking is disabled in Openbox autostart.
 CMDLINE=/boot/firmware/cmdline.txt
@@ -63,6 +64,11 @@ else
 fi
 # The kiosk has no UART login console. Keep tty1 available for local recovery.
 sed -i -E 's/(^|[[:space:]])console=(serial0|ttyAMA0|ttyS0),[^[:space:]]+/\1/g; s/[[:space:]]+/ /g; s/^ //; s/ $//' "$CMDLINE"
+for boot_arg in quiet splash plymouth.ignore-serial-consoles vt.global_cursor_default=0; do
+  if ! grep -qw -- "$boot_arg" "$CMDLINE"; then
+    sed -i "1 s/\$/ $boot_arg/" "$CMDLINE"
+  fi
+done
 
 # Raspberry Pi OS can generate a permissive Netplan file for NetworkManager.
 # Tighten permissions to avoid repeated slow regeneration while NM starts.
@@ -103,6 +109,16 @@ fi
 install -m 0755 "$SCRIPT_DIR/agent.py" "$SCRIPT_DIR/launcher.py" "$SCRIPT_DIR/jobs.py" /opt/ips-monitor/
 install -m 0644 "$SCRIPT_DIR/setup.html" /opt/ips-monitor/setup.html
 install -m 0644 "$SCRIPT_DIR/VERSION" /opt/ips-monitor/VERSION
+
+# Use the supplied artwork as a Plymouth background. The script theme maps its
+# progress sprite to Plymouth's real boot-progress callback from systemd.
+PLYMOUTH_THEME=/usr/share/plymouth/themes/ips-display
+install -d -m 0755 "$PLYMOUTH_THEME"
+install -m 0644 "$SCRIPT_DIR/ips-display.plymouth" "$SCRIPT_DIR/ips-display.script" \
+  "$SCRIPT_DIR/ips-plymouth-1280x720.png" "$SCRIPT_DIR/ips-plymouth-cover.png" \
+  "$SCRIPT_DIR/ips-plymouth-track.png" "$SCRIPT_DIR/ips-plymouth-fill.png" "$PLYMOUTH_THEME/"
+plymouth-set-default-theme -R ips-display
+
 install -d -m 0755 /etc/chromium/policies/managed
 cat >/etc/chromium/policies/managed/ips-kiosk.json <<'EOF'
 {
@@ -232,7 +248,7 @@ for package in cloud-init udisks2 upower; do
   fi
 done
 
-apt-mark manual chromium dnsmasq network-manager openbox python3 raspi-config unclutter-xfixes \
+apt-mark manual chromium dnsmasq network-manager openbox plymouth plymouth-themes python3 raspi-config unclutter-xfixes \
   x11-xserver-utils xinit xserver-xorg xserver-xorg-input-libinput \
   xserver-xorg-video-fbdev
 apt-get autoremove --purge -y

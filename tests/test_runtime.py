@@ -207,6 +207,21 @@ class RuntimeTests(unittest.TestCase):
         self.assertTrue(state['playing']);self.assertFalse(state['transitioning'])
         self.assertEqual(state['title'],'Second');self.assertEqual(state['queue'],[])
 
+    def test_monitor_transition_grace_starts_at_gap_not_last_playing(self):
+        self.monitor_crossfade()
+        self.now+=7  # Last playing status is 9 seconds old; the gap is 7 seconds old.
+        self.sync(video='',state='paused',crossfadeActive=True)
+        state=self.client.get('/party/monitor/state').json
+        self.assertTrue(state['transitioning']);self.assertTrue(state['transitionPending'])
+        self.assertEqual(state['title'],'First')
+        self.now+=2
+        self.sync(video='',state='paused',crossfadeActive=True)
+        expired=self.client.get('/party/monitor/state').json
+        self.assertFalse(expired['transitioning']);self.assertTrue(expired['transitionPending'])
+        self.assertIsNone(expired['title'])
+        self.command('pause','explicit-gap-pause')
+        self.assertFalse(self.client.get('/party/monitor/state').json['transitionPending'])
+
     def test_monitor_crossfade_does_not_hide_pause_or_stop(self):
         self.monitor_crossfade()
         self.assertTrue(self.client.get('/party/monitor/state').json.get('transitioning'))

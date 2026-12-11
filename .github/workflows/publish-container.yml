@@ -11,6 +11,7 @@ on:
   push:
     branches: [main]
     paths:
+      - release_info.py
       - .github/workflows/publish-container.yml
       - .github/scripts/container_release.py
 
@@ -32,7 +33,7 @@ jobs:
       - name: Check out publication tooling
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
+          ref: ${{ github.event_name == 'release' && 'main' || github.sha }}
           path: automation
           persist-credentials: false
 
@@ -44,24 +45,24 @@ jobs:
       - name: Test release selection
         run: python -B -m unittest discover -s automation/.github/scripts -p 'test_*.py'
 
-      - name: Select a published release
+      - name: Select versioned source
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
           REQUESTED_TAG: ${{ inputs.release_tag }}
-        run: python automation/.github/scripts/container_release.py
+        run: python automation/.github/scripts/container_release.py --push-source automation/release_info.py
 
       - name: Check out the selected release
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ steps.release.outputs.tag }}
+          ref: ${{ steps.release.outputs.source_ref }}
           path: source
           persist-credentials: false
 
       - name: Verify the embedded version
         env:
           EXPECTED_VERSION: ${{ steps.release.outputs.version }}
-        run: python automation/.github/scripts/container_release.py --check-source source/release_info.py --version "$EXPECTED_VERSION"
+        run: python automation/.github/scripts/container_release.py --push-source automation/release_info.py --check-source source/release_info.py --version "$EXPECTED_VERSION"
 
       - name: Set up Node for rendered frontend checks
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -122,7 +123,7 @@ jobs:
           labels: |
             org.opencontainers.image.title=Interactive Playlist System
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.url=https://github.com/${{ github.repository }}/releases/tag/${{ steps.release.outputs.tag }}
+            org.opencontainers.image.url=${{ steps.release.outputs.source_url }}
             org.opencontainers.image.version=${{ steps.release.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

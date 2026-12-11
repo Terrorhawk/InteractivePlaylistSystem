@@ -66,7 +66,48 @@ def metadata():
  memory=command(['sh','-c',"awk '/MemTotal/ {printf \"%.1f GB\", $2/1024/1024}' /proc/meminfo"])
  try: monitor_version=Path('/opt/ips-monitor/VERSION').read_text().strip()
  except Exception: monitor_version='unknown'
- return {'hostname':socket.gethostname(),'model':model or platform.machine(),'serial':serial,'mac':mac,'ip':ip,'network':command(['nmcli','-t','-f','NAME,TYPE,DEVICE','connection','show','--active']).replace('\n',', '),'interface':iface,'os':os_release.get('PRETTY_NAME','Linux'),'os_version':os_release.get('VERSION_ID',''),'monitor_version':monitor_version,'arch':platform.machine(),'ram':memory,'updates':updates}
+ return {'hostname':socket.gethostname(),'model':model or platform.machine(),'serial':serial,'mac':mac,'ip':ip,'network':command(['nmcli','-t','-f','NAME,TYPE,DEVICE','connection','show','--active']).replace('\n',', '),'interface':iface,'os':os_release.get('PRETTY_NAME','Linux'),'os_version':os_release.get('VERSION_ID',''),'monitor_version':monitor_version,'arch':platform.machine(),'ram':memory,'updates':updates,'wifi_profiles_revision':load().get('wifi_profiles_revision','')}
+
+def sync_wifi_profiles(config, state):
+ revision=config.get('wifi_profiles_revision','')
+ profiles=config.get('wifi_profiles')
+ if not revision or not isinstance(profiles,list):return
+ revisions=dict(state.get('wifi_profile_revisions',{}))
+ if state.get('wifi_profiles_revision')==revision and all(revisions.get(str(p.get('id')))==str(p.get('revision')) for p in profiles):return
+ try:
+  existing=set(command(['nmcli','-t','--escape','no','-g','NAME','connection','show']).splitlines())
+  active=set(command(['nmcli','-t','--escape','no','-g','NAME','connection','show','--active']).splitlines())
+  wanted=set(); pending=False
+  for profile in profiles:
+   profile_id=str(profile.get('id',''))
+   ssid=profile.get('ssid',''); password=profile.get('password',''); profile_revision=str(profile.get('revision',''))
+   if not re.fullmatch(r'[a-f0-9-]{36}',profile_id) or not ssid or len(ssid.encode('utf-8'))>32 or not profile_revision:raise ValueError('Invalid Wi-Fi profile')
+   if password and not (8<=len(password.encode('utf-8'))<=63 or (len(password)==64 and re.fullmatch(r'[a-fA-F0-9]{64}',password))):raise ValueError('Invalid Wi-Fi credential')
+   name='ips-wifi-'+profile_id; wanted.add(name)
+   if revisions.get(profile_id)==profile_revision and name in existing:continue
+   if name in active:
+    pending=True; continue
+   if name in existing:
+    subprocess.run(['nmcli','connection','delete',name],check=True,capture_output=True,text=True,timeout=20)
+   args=['nmcli','connection','add','type','wifi','ifname','*','con-name',name,'ssid',ssid,
+         'connection.autoconnect','yes','connection.autoconnect-priority','-10',
+         '802-11-wireless.hidden','yes' if profile.get('hidden') else 'no']
+   if password:args.extend(['wifi-sec.key-mgmt','wpa-psk','wifi-sec.psk',password])
+   subprocess.run(args,check=True,capture_output=True,text=True,timeout=30)
+   existing.add(name); revisions[profile_id]=profile_revision
+  for name in existing:
+   match=re.fullmatch(r'ips-wifi-([a-f0-9-]{36})',name)
+   if match and name not in wanted:
+    if name in active:
+     pending=True; continue
+    subprocess.run(['nmcli','connection','delete',name],check=True,capture_output=True,text=True,timeout=20)
+    revisions.pop(match.group(1),None)
+  state['wifi_profile_revisions']=revisions
+  if not pending:state['wifi_profiles_revision']=revision
+  save(state)
+ except Exception:
+  # Never include nmcli arguments: they can contain the Wi-Fi passphrase.
+  logging.warning('Could not synchronize centrally managed Wi-Fi profiles.')
 
 def pending_updates():
  cache=ROOT/'os-updates.json'; now=time.time()
@@ -104,7 +145,10 @@ def run_command(job):
    update_dir=ROOT/'software-update'
    shutil.rmtree(update_dir,ignore_errors=True)
    update_dir.mkdir(mode=0o700)
-   for filename in ('agent.py','launcher.py','jobs.py','setup.html','install.sh'):
+   for filename in ('agent.py','launcher.py','jobs.py','setup.html','install.sh',
+                    'ips-display.plymouth','ips-display.script',
+                    'ips-plymouth-1280x720.png','ips-plymouth-cover.png',
+                    'ips-plymouth-track.png','ips-plymouth-fill.png'):
     with urllib.request.urlopen(SERVER+'/api/monitor/v1/software/'+filename,timeout=30) as response:
      (update_dir/filename).write_bytes(response.read())
    with urllib.request.urlopen(SERVER+'/api/monitor/v1/software/version',timeout=30) as response:
@@ -174,6 +218,7 @@ def poll():
       pw.unlink()
      save(state)
     config=http_json(SERVER+'/api/monitor/v1/'+ID+'/config',state)
+    sync_wifi_profiles(config,state)
     result=http_json(SERVER+'/api/monitor/v1/'+ID+'/heartbeat',state,'POST',metadata())
     report_progress(state)
     if result.get('command'):

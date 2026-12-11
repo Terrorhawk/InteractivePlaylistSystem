@@ -27,3 +27,4 @@ timer=setTimeout(reloadScreens,Number(refresh.value)*1000);
 
 document.addEventListener('click',event=>{const button=event.target.closest('[data-show-password]');if(!button)return;const input=button.parentElement.querySelector('input');input.type=input.type==='password'?'text':'password'});
 })();
+{% include 'screen_install_help.js' %}

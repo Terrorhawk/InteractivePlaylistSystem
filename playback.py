@@ -77,6 +77,13 @@ class EventBridge(Bridge):
         # Presentation history only: never confirms or reserves a track on its own.
         if status['playbackState'] == 'playing' and (self.ns.get('current_track') or {}).get('id') == status['videoId']:
             self.put('monitor_playing', status)
+            self.put('monitor_transition', None)
+        elif status['playbackState'] != 'playing':
+            recent = self.get('monitor_playing') or {}
+            gap = self.get('monitor_transition') or {}
+            if recent.get('videoId') and (gap.get('videoId') != recent['videoId'] or gap.get('playingAt') != recent.get('receivedAt')):
+                self.put('monitor_transition', dict(videoId=recent['videoId'], playingAt=recent.get('receivedAt'), startedAt=status['receivedAt']))
+
         after = self.get('reservation') or {}
         if after.get('confirmed') and (after.get('command') != before.get('command') or not before.get('confirmed')):
             self.put('next_pick', None)

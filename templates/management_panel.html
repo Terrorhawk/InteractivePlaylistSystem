@@ -1,0 +1,12 @@
+{% from 'management_icons.html' import icon %}
+<section class="admin-tools management-panel" id="management" aria-labelledby="management-heading"><details open><summary id="management-heading">{{ t('Beheer') }}<span class="management-caption">{{ t('Instellingen en schermen') }}</span></summary>
+<div class="management-grid" role="navigation" aria-label="{{ t('Beheer') }}">
+{% for kind, title, description, href, external in [
+('messages','Schermberichten','Berichten, afbeeldingen en planning','/'+event.slug+'/messages',false),
+('event','Eventinstellingen','Aanvragen, stemmen en wachttijden','/'+event.slug+'/settings',false),
+('layout','Layoutinstellingen','Kleuren, achtergrond en countdown','/'+event.slug+'/layout',false),
+('monitor','Monitor','Open de weergave voor je scherm','/'+event.slug+'/monitor',true),
+('device','Device koppelen','Verbind of vervang je muziekspeler','#device-pairing',false),
+('site','Sitebeheer','Events, gebruikers en rechten','/site/settings',false)] %}
+{% if kind != 'site' or site_admin %}<a class="management-tile" href="{{ href }}" {% if external %}target="_blank" rel="noopener"{% endif %}><span class="management-icon">{{ icon(kind) }}</span><span class="management-label"><strong>{{ t(title) }}</strong><small>{{ t(description) }}</small></span><span class="management-arrow" aria-hidden="true">{{ '↗' if external else '›' }}</span></a>{% endif %}
+{% endfor %}</div></details></section>

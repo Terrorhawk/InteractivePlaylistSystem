@@ -4,7 +4,7 @@ IPS is a self-hosted jukebox for events. Guests request and vote for tracks from
 
 ## Docker images and easy updates
 
-Prebuilt server images are published to **GitHub Container Registry** for Intel/AMD and ARM64. Use `compose.registry.external-db.yaml` for an existing MariaDB or `compose.registry.yaml` for a standalone installation. Set `IPS_IMAGE_TAG` to a published version and keep your existing database and environment settings.
+Prebuilt server images are published to **GitHub Container Registry** for Intel/AMD and ARM64. Use `compose.registry.external-db.yaml` for an existing MariaDB or `compose.registry.yaml` for a standalone installation. Set `IPS_IMAGE_TAG` to an available image version and keep your existing database and environment settings.
 
 See **[Docker installation and updates](DOCKER.md)** for Synology Container Manager, Debian/Portainer, migration and release publishing. No source uploads or local builds are needed for this installation method. If you already run a newer local alpha than the published image, wait for that version's release rather than downgrading.
 
@@ -76,7 +76,7 @@ In **Countdown and celebration** under Layout settings, choose annual New Year o
 ## Other installation options
 
 - **Existing MariaDB:** Create a dedicated database and user. Copy `.env.external-db.example` to `.env`, set the database connection values, and run `docker compose -f compose.external-db.yaml up -d --build`.
-- **Portainer:** Build the local image with `docker build -t ips-multisite:0.2.20-alpha5 .`. Use `portainer-stack.yaml` for bundled MariaDB or `portainer-external-db.yaml` for an existing database. Set the corresponding environment variables in the stack.
+- **Portainer:** Build the local image with `docker build -t ips-multisite:0.2.21-alpha3 .`. Use `portainer-stack.yaml` for bundled MariaDB or `portainer-external-db.yaml` for an existing database. Set the corresponding environment variables in the stack.
 
 This is an alpha release intended for testing.
 
@@ -84,7 +84,7 @@ This is an alpha release intended for testing.
 
 See [server structure, tests and rollback](REFACTORING.md) for the module boundaries and validation commands. Run `python -m unittest discover -s tests -p "test_*.py"` from this directory after installing `requirements.txt`. Node.js enables the frontend checks; MariaDB integration requires a separately configured disposable test server.
 
-See [CHANGELOG.md](CHANGELOG.md) for changes since the 0.2.12 Alpha2 release and [the current release notes](RELEASE-NOTES-0.2.20-alpha5.md) for update instructions.
+See [CHANGELOG.md](CHANGELOG.md) for changes since the 0.2.12 Alpha2 release and [the current release notes](RELEASE-NOTES-0.2.21-alpha3.md) for update instructions.
 
 ### Offline message formatting
 
@@ -97,3 +97,30 @@ Under **Layout settings → Monitor**, Enter adds a line break and an empty line
 <hr>
 <span style="color:#ffcc55">21:00 – Live show</span>
 ```
+
+### Screen messages / narrowcasting
+
+Open **Management → Screen messages**, or `/<event>/messages`. Management tiles and player controls are separate sections on the music page.
+
+1. Click **New message**. Edit its title, text, colors and image in the modal. Select text and use the formatting buttons; Enter and blank lines work too. The 16:9 preview shows the result.
+2. Upload a JPG, PNG or WebP (up to 2 MB), or enter an HTTPS image link. SVG uploads are not supported. An image-only message is also possible. Save the message.
+3. Set a schedule: for example, every **10 minutes** for **60 seconds**. Enable messages and save. Messages rotate in list order; disabled messages are skipped.
+4. Use **Test on monitors** to show a saved message for 30 seconds; **Stop test** cancels it. Save new edits before testing.
+
+The interval runs from the start of one message to the next. The first message appears after one interval. Monitors use server time; after a message they return automatically to the music screen. Music playback is unaffected. By default messages also appear during live shows and are hidden while the jukebox is offline; both options are configurable. Countdown and celebration take priority.
+
+Uploads are stored in a new database table, not a local Docker folder. No extra volume is needed; database backups include uploaded images. The server creates this table automatically and widens the MariaDB settings column to LONGTEXT once when required. Keep a database backup before upgrading and allow the same startup schema permissions used by earlier versions. Image bytes are served separately and cached; polling includes only the current or next message. This first version supports up to 20 messages per event, a 1–1440 minute interval and a 5–600 second duration shorter than the interval. External image availability remains dependent on its host.
+
+### Installing a new Pi display from the server
+
+Open the global administration **Screens** tab and click **Installation help**. The modal explains OS/SSH preparation, provides a copyable command using the current server URL, and covers rebooting and event assignment. Change the base URL if the Pi needs a different reachable address. The command downloads `/api/monitor/v1/software/install.sh` into a fresh temporary directory and runs it against that server; it uses the installer shipped by the installed server release. A separate link downloads the script for inspection.
+
+Screen messages can have optional Visible from / Visible until date and time boundaries. Blank boundaries are unlimited. Dates control eligibility within the normal rotation, not permanent display. The editor shows the timezone and saved cards show their date window. Manual tests ignore these date limits; automatic messages stop at their end boundary.
+
+### Temporary database outages
+
+Temporary MariaDB connection/shutdown errors return HTTP 503 with Retry-After: 5. Pages show a connection message and automatically check readiness before navigating back with GET; write operations are not automatically replayed or reported as confirmed. Already open monitors retain their last received state while polling fails; new requests/votes cannot be confirmed until storage returns. Actual playback fallback remains the responsibility of the player.
+
+The web application can start while MariaDB is unavailable and retries schema initialization on a later request. Per-worker connection attempts are limited during an outage; connection/read/write timeouts are 3/5/5 seconds. Cleanup failures on broken connections do not replace the error response. An outage produces a warning and recovery message rather than repeated connection tracebacks. Invalid credentials and SQL/schema errors remain genuine errors.
+
+`/health` is database readiness (503 during a storage outage). `/health/live` is application liveness and does not require the database; use it for an external watchdog that should not restart the container merely because a scheduled database backup is running. The public monitor clock and allowlisted Pi software downloads also remain available without a database connection. Moving MariaDB later still uses the existing IPS_DB_HOST/PORT/NAME/USER/PASSWORD environment settings.

@@ -1,4 +1,5 @@
 """Monitor device API and authenticated screen fragments."""
+import hashlib
 import json
 import os
 import re
@@ -11,6 +12,18 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 
 def install_monitors(app, query, execute, admin_path):
+    def wifi_profiles():
+        rows = query('SELECT id,ssid,password,hidden,revision FROM monitor_wifi_networks ORDER BY id')
+        profiles = [dict(id=row['id'], ssid=row['ssid'], password=row['password'],
+                         hidden=bool(row['hidden']), revision=int(row['revision'])) for row in rows]
+        revision_data = json.dumps([(row['id'], row['revision']) for row in profiles], separators=(',', ':'))
+        revision = hashlib.sha256(revision_data.encode()).hexdigest()[:16]
+        return profiles, revision
+
+    @app.get('/health/live')
+    def health_live():
+        return {'status':'alive','version':VERSION}
+
     @app.get('/health')
     def health():
         query('SELECT 1')
@@ -56,7 +69,7 @@ def install_monitors(app, query, execute, admin_path):
     def monitor_heartbeat(device_id):
         device = device_auth(device_id)
         data = request.get_json(silent=True) or {}
-        metadata = {k: str(data.get(k, ''))[:300] for k in ('hostname','model','serial','mac','ip','network','interface','os','os_version','monitor_version','arch','ram','updates')}
+        metadata = {k: str(data.get(k, ''))[:300] for k in ('hostname','model','serial','mac','ip','network','interface','os','os_version','monitor_version','arch','ram','updates','wifi_profiles_revision')}
         execute(g.db, 'UPDATE monitor_devices SET metadata=? WHERE id=?', (json.dumps(metadata), device_id))
         command = json.loads(device['pending_command']) if device['pending_command'] else None
         status = json.loads(device['action_status'] or '{}')
@@ -118,7 +131,11 @@ def install_monitors(app, query, execute, admin_path):
             host = domain['domain'] if domain else ''
         else:
             slug, host = '', ''
-        return jsonify(event={'url': ('https://' if app.config['SESSION_COOKIE_SECURE'] else 'http://') + host + '/' + slug + '/monitor'} if host else None)
+        event_config = {'url': ('https://' if app.config['SESSION_COOKIE_SECURE'] else 'http://') + host + '/' + slug + '/monitor'} if host else None
+        if not app.config['SESSION_COOKIE_SECURE'] and not app.config.get('TESTING'):
+            return jsonify(event=event_config, wifi_profile_security='https_required')
+        profiles, revision = wifi_profiles()
+        return jsonify(event=event_config, wifi_profiles=profiles, wifi_profiles_revision=revision)
 
     @app.post('/api/monitor/v1/<device_id>/unenroll')
     def monitor_unenroll(device_id):
@@ -132,7 +149,9 @@ def install_monitors(app, query, execute, admin_path):
         from flask import send_from_directory
         if filename == 'version':
             return jsonify(version=VERSION)
-        if filename not in ('agent.py', 'launcher.py', 'jobs.py', 'setup.html', 'install.sh', 'update.sh'):
+        if filename not in ('agent.py', 'launcher.py', 'jobs.py', 'setup.html', 'install.sh', 'update.sh',
+                            'ips-display.plymouth', 'ips-display.script', 'ips-plymouth-1280x720.png',
+                            'ips-plymouth-cover.png', 'ips-plymouth-track.png', 'ips-plymouth-fill.png'):
             abort(404)
         return send_from_directory(os.path.join(os.path.dirname(__file__), 'raspberry-pi'), filename, conditional=True)
 
@@ -143,7 +162,11 @@ def install_monitors(app, query, execute, admin_path):
         monitors = [dict(x) | {'metadata': json.loads(x['metadata'] or '{}'),
                               'action_status': json.loads(x['action_status'] or '{}')}
                     for x in query('SELECT d.*,e.name AS event_name FROM monitor_devices d LEFT JOIN events e ON e.id=d.event_id ORDER BY d.name')]
+        profiles, revision = wifi_profiles()
+        networks = [dict(id=row['id'], ssid=row['ssid'], hidden=bool(row['hidden']),
+                         has_password=bool(row['password'])) for row in profiles]
         events = query('SELECT e.*,s.name AS site_name FROM events e JOIN sites s ON s.id=e.site_id ORDER BY s.name,e.name')
-        response = app.make_response(render_template('screens.html', monitors=monitors, events=events, csrf=session['csrf']))
+        response = app.make_response(render_template('screens.html', monitors=monitors, events=events,
+                                                     wifi_networks=networks, wifi_revision=revision, csrf=session['csrf']))
         response.headers['Cache-Control'] = 'no-store'
         return response

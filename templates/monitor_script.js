@@ -1,3 +1,4 @@
+{% include 'announcement_script.js' %}
 
 const monitorClock = createMonitorClock();
 const endpoint = {{ url_for('state', slug=slug, monitor=True)|tojson }};
@@ -45,7 +46,7 @@ function showArtwork(url, fallback) {
 }
 
 function formatTime(value) {
-  if (!Number.isFinite(value) || value < 0) return '—';
+  if (!Number.isFinite(value) || value < 0) return 'â€”';
   const seconds = Math.floor(value);
   return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
 }
@@ -69,13 +70,16 @@ function render() {
   const background = state?.monitorBackground || (state?.monitorAnimation ? 'drift' : 'static');
   document.body.dataset.monitorBackground = ['static','drift','color'].includes(background) ? background : 'static';
   document.body.classList.toggle('monitor-hidden', document.hidden);
-  document.body.classList.toggle('monitor-celebrating', !!celebration(state?.newYear, clockNow));
+  const celebrating = !!celebration(state?.newYear, clockNow);
+  document.body.classList.toggle('monitor-celebrating', celebrating);
+  renderAnnouncement(state?.announcement, clockNow, celebrating, state);
   const timing = state?.waveformTiming || {};
   const duration = (value, low, high, fallback) => typeof value === 'number' && Number.isFinite(value) && value >= low && value <= high ? value : fallback;
   document.documentElement.style.setProperty('--ips-waveform-drift-duration', duration(timing.driftSeconds,10,300,75)+'s');
   document.documentElement.style.setProperty('--ips-waveform-color-duration', duration(timing.colorSeconds,4,120,24)+'s');
   const transitioning = !!state?.transitioning && Number.isFinite(state.transitionUntil) && clockNow < state.transitionUntil;
   const active = !!(state?.online && state.connected && (state.playing || transitioning));
+  const awaitingTransition = !!(state?.online && state.connected && !state.playing && !transitioning && (state.transitionPending || state.transitioning));
   document.body.classList.toggle('monitor-waveform-paused', !active || state?.offline || ['paused','stopped'].includes(state.playbackState));
   if (!state || state.offline) return;
   if (state.layout) {
@@ -89,12 +93,12 @@ function render() {
   if (state.monitorQr && byId('vote-qr').getAttribute('src') !== qrUrl) byId('vote-qr').src = qrUrl;
   showArtwork(active ? state.artwork : null, active ? state.artworkFallback : null);
   byId('player-label').textContent = !state.online ? {{ t('Liveshow')|tojson }} :
-    !state.connected ? {{ t('Speler niet bereikbaar')|tojson }} : transitioning ? {{ t('Nummerovergang')|tojson }} : active ? {{ t('Nu aan het spelen')|tojson }} : '';
+    !state.connected ? {{ t('Speler niet bereikbaar')|tojson }} : (transitioning || awaitingTransition) ? {{ t('Nummerovergang')|tojson }} : active ? {{ t('Nu aan het spelen')|tojson }} : '';
   byId('title').textContent = !state.online ? (state.liveText || {{ t('Liveshow actief')|tojson }}) :
-    !state.connected ? {{ t('Even geen muziekstatus')|tojson }} : active ? (state.title || {{ t('Nu aan het spelen')|tojson }}) : {{ t('Momenteel speelt er niks')|tojson }};
+    !state.connected ? {{ t('Even geen muziekstatus')|tojson }} : awaitingTransition ? {{ t('Muziekstatus bijwerken…')|tojson }} : active ? (state.title || {{ t('Nu aan het spelen')|tojson }}) : {{ t('Momenteel speelt er niks')|tojson }};
   byId('artist').textContent = active ? state.artist || '' : '';
   byId('artist').hidden = !active || !state.artist;
-  byId('idle-status').hidden = !state.online || !state.connected || active;
+  byId('idle-status').hidden = !state.online || !state.connected || active || awaitingTransition;
   byId('idle-status').textContent = state.playbackState === 'paused' ? {{ t('Pauze')|tojson }} : {{ t('Player gestopt')|tojson }};
   byId('visitor-vote').hidden = !state.monitorQr || (state.online && state.connected && !active);
   const timed = active && state.title && state.duration > 0;
@@ -118,7 +122,7 @@ function render() {
   lastList = key;
   byId('list-title').textContent = hasQueue ? {{ t('De wachtrij')|tojson }} : {{ t('Hierna uit de fallback')|tojson }};
   const count = hasQueue ? list.length + (list.length === 1 ? {{ t(' aanvraag')|tojson }} : {{ t(' aanvragen')|tojson }}) : {{ t('Geen aanvragen')|tojson }};
-  byId('count').textContent = pages > 1 ? count + ' · ' + (page + 1) + '/' + pages : count;
+  byId('count').textContent = pages > 1 ? count + ' Â· ' + (page + 1) + '/' + pages : count;
   byId('empty').hidden = list.length > 0;
   byId('tracks').replaceChildren(...shown.map((track, index) => {
     const row = document.createElement('li');

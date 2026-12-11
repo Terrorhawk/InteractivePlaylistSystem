@@ -1,6 +1,32 @@
 # Changes since 0.2.12 Alpha2
 
-This covers the changes after the GitHub release named **Interactive Playlist System 0.2.12 Alpha2**, through **0.2.20-alpha5**. That earlier release uses the tag `v0.2.12-alpha1`.
+This covers the changes after the GitHub release named **Interactive Playlist System 0.2.12 Alpha2**, through **0.2.21-alpha3**. That earlier release uses the tag `v0.2.12-alpha1`.
+
+## 0.2.21-alpha3
+
+- Published prebuilt AMD64 and ARM64 Docker images through GitHub Container Registry, with registry Compose files and Synology/Portainer installation and update instructions.
+- Refined Wi-Fi profile cards with aligned fields, grouped options and separate save/delete actions; narrow layouts stack the controls.
+- Fixed monitor crossover handling: the short transition grace starts when the gap is first observed. Delayed updates show a playback-status refresh instead of a false idle message. Explicit pause/stop still clears the track.
+- Added recovery from temporary MariaDB outages, including startup during downtime, bounded timeouts, retry backoff and automatic recovery pages. Failed writes are not replayed or shown as confirmed.
+- Added `/health/live` as a database-independent liveness endpoint; `/health` remains database readiness. Public monitor time and Pi software downloads remain accessible during database outages.
+- Includes all 0.2.21 screen-message, management, Wi-Fi and Pi boot-screen changes from alpha1/alpha2.
+
+## 0.2.21-alpha2
+
+- Added optional start/end date and time to screen messages. Empty boundaries mean no date limit; messages still participate in the configured rotation. The message editor shows the timezone and overview cards show the saved period. Expiry cuts off an active message at its exact end time.
+- Fixed spacing between message-card action buttons.
+- Replaced management links with icon tiles, moved Screen messages into Management, separated player controls, and improved admin queue titles and grouped voting buttons.
+- Added Screens installation help with an editable server URL and a copyable command that downloads the current server installer into a fresh temporary directory.
+- Included the latest shared Pi installer, agent and launcher: central known Wi-Fi profile management and Plymouth boot artwork/theme with a boot-progress bar. All theme and artwork files are included in both the package and software-download allowlist.
+
+## 0.2.21-alpha1
+
+- Added per-event screen messages (narrowcasting), with a modal editor, basic text formatting, colors and a 16:9 preview.
+- Upload JPG/PNG/WebP images up to 2 MB, or provide an HTTPS image link. Uploaded images are stored in the database and served separately with immutable caching.
+- Rotate up to 20 messages with configurable interval and display duration. The interval is measured start-to-start and the first scheduled message appears after one interval.
+- Monitors use the shared server clock, pre-load the next image and return automatically to the music screen. Playback continues; countdown/celebration has priority.
+- Added live-show/offline visibility options and per-message 30-second test/stop controls.
+- Startup creates the image table and widens MariaDB event settings to LONGTEXT when necessary. Back up the database before upgrading.
 
 ## 0.2.20-alpha5
 

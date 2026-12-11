@@ -2,6 +2,8 @@
 
 Install after global request hooks. Error responses never persist partially mutated runtime.
 """
+from database import DatabaseUnavailable
+from request_context import database_unavailable_response
 import json
 import secrets
 import time
@@ -52,15 +54,18 @@ def install_event_store(app, execute, query):
     def persist_event(response):
         b = getattr(g, 'bridge', None)
         if b and response.status_code < 400 and not getattr(g,'runtime_failed',False):
-            state = dict(namespace=b.ns, token=b.token,
-                         meta={r['key']: json.loads(r['value']) for r in b.db.execute('SELECT * FROM meta')},
-                         commands=[list(r) for r in b.db.execute('SELECT * FROM commands')])
-            data = json.dumps(state, ensure_ascii=False)
-            if g.runtime_exists:
-                execute(g.db, 'UPDATE event_runtime SET payload=? WHERE event_id=?', (data, g.event['id']))
-            else:
-                execute(g.db, 'INSERT INTO event_runtime VALUES (?,?)', (g.event['id'], data))
-            g.db.commit()
+            try:
+                state = dict(namespace=b.ns, token=b.token,
+                             meta={r['key']: json.loads(r['value']) for r in b.db.execute('SELECT * FROM meta')},
+                             commands=[list(r) for r in b.db.execute('SELECT * FROM commands')])
+                data = json.dumps(state, ensure_ascii=False)
+                if g.runtime_exists:
+                    execute(g.db, 'UPDATE event_runtime SET payload=? WHERE event_id=?', (data, g.event['id']))
+                else:
+                    execute(g.db, 'INSERT INTO event_runtime VALUES (?,?)', (g.event['id'], data))
+                g.db.commit()
+            except DatabaseUnavailable:
+                return database_unavailable_response(app,app.jinja_env.globals['ips_language'])
         return response
 
     @app.teardown_request

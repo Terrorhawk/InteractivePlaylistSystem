@@ -1,5 +1,6 @@
 """Event monitor presentation. The event store owns its transaction."""
 
+from narrowcasting import monitor_announcement
 from offline_format import offline_html
 from layout import event_layout, new_year_schedule, monitor_background, monitor_settings
 from flask import abort, g, jsonify, render_template, request, session
@@ -44,6 +45,7 @@ def install_event_monitor(app, bridge, allowed, offline_message):
         profile = monitor_settings(bridge.ns['settings']) if monitor else None
         display = dict(liveText=profile['live_text'] or translate('Liveshow actief', app.jinja_env.globals['ips_language']),
                        waveformTiming=dict(driftSeconds=profile['drift_seconds'], colorSeconds=profile['color_seconds'])) if monitor else {}
+        if monitor: display['announcement'] = monitor_announcement(bridge.ns['settings'], bridge.now())
         if bridge.ns['visitor_offline'] and not admin:
             return jsonify(offline=True,offlineText=offline_message(),offlineHtml=str(offline_html(offline_message())), **display, **({'newYear': new_year_schedule(bridge.ns['settings']), 'serverTime': bridge.now()} if monitor else {}))
         snapshot = bridge.snapshot()
@@ -68,12 +70,14 @@ def install_event_monitor(app, bridge, allowed, offline_message):
                 context.get('command') and context.get('command') == reservation.get('command')
                 and not reservation.get('confirmed') and previous.get('confirmed')
                 and previous.get('id') == current.get('id'))
-            transition_until = recent.get('receivedAt', 0) + 8000
-            transitioning = bool(not playing and snapshot['online'] and snapshot['connected']
+            gap = bridge.get('monitor_transition') or {}
+            gap_started = gap.get('startedAt', recent.get('receivedAt', 0)) if gap.get('videoId') == recent.get('videoId') and gap.get('playingAt') == recent.get('receivedAt') else recent.get('receivedAt', 0)
+            transition_until = gap_started + 8000
+            transition_pending = bool(not playing and snapshot['online'] and snapshot['connected']
                                  and snapshot['auto'] and not snapshot['error'] and crossfade
                                  and current.get('id') and recent.get('videoId') == current['id']
-                                 and bridge.now() < transition_until
                                  and (snapshot['pending'] or {}).get('action') not in ('pause', 'stop'))
+            transitioning = transition_pending and bridge.now() < transition_until
             display_player = recent if transitioning else player
             displaying = playing or transitioning
             position = display_player.get('position') or 0
@@ -116,7 +120,7 @@ def install_event_monitor(app, bridge, allowed, offline_message):
                            artwork=monitor_artwork(artwork) if displaying else None, artworkFallback=artwork if displaying else None,
                            position=position if displaying else 0,
                            duration=display_player.get('duration') if displaying else None, playing=playing,
-                           transitioning=transitioning, transitionUntil=transition_until if transitioning else None,
+                           transitionPending=transition_pending, transitioning=transitioning, transitionUntil=transition_until if transitioning else None,
                            queue=[dict(title=item['title'], votes=item['votes'], duration=item.get('duration'))
                                   for item in ordered_queue],
                            fallback=[dict(title=track['title'], duration=track.get('duration')) | ({'artist':track['artist']} if track.get('artist') else {}) for track in upcoming])

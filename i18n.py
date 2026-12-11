@@ -59,6 +59,8 @@ ENGLISH = {' Volgorde opnieuw geschud.': ' Fallback order shuffled.',
  'Alleen kleurwisseling': 'Color changes only',
  'Animeer de monitorachtergrond': 'Animate the monitor background',
  'Apparaat en netwerk': 'Device and network',
+ 'Bekende Wi-Fi-netwerken': 'Known Wi-Fi networks',
+ 'Actueel': 'Up to date',
  'Apparaat verwijderen': 'Remove device',
  'Apparaten melden zichzelf aan zodra ze online zijn.': 'Devices register automatically when they come online.',
  'Artiest of titel': 'Artist or title',
@@ -296,6 +298,21 @@ ENGLISH = {' Volgorde opnieuw geschud.': ' Fallback order shuffled.',
  'Herstart ingepland over 15 seconden.': 'Restart scheduled in 15 seconds.',
  'Herstart ingepland over één minuut.': 'Restart scheduled in one minute.',
  'Herstarten': 'Restart',
+ 'Deze profielen worden automatisch naar alle aangemelde Pi-schermen gestuurd. Een nieuwe Pi moet eerst via ethernet of de lokale Wi-Fi-setup verbinding maken met de server. Wachtwoorden worden niet opnieuw getoond. Synchroniseren vereist HTTPS en gebeurt zodra de Pi online is. Een actief Wi-Fi-profiel wordt pas aangepast of verwijderd nadat de Pi het niet meer gebruikt.': 'These profiles are sent automatically to all enrolled Pi screens. A new Pi must first reach the server through Ethernet or its local Wi-Fi setup. Passwords are not shown again. Synchronization requires HTTPS and occurs when the Pi is online. An active Wi-Fi profile is only changed or removed after the Pi is no longer using it.',
+ 'Geen wachtwoord ingesteld.': 'No password set.',
+ 'Ingesteld; leeg laten om te behouden': 'Set; leave blank to keep it',
+ 'Laat leeg voor een open netwerk.': 'Leave blank for an open network.',
+ 'Leeg laten om het huidige wachtwoord te behouden.': 'Leave blank to keep the current password.',
+ 'Netwerk toevoegen': 'Add network',
+ 'Verwijderen': 'Remove',
+ 'Nog geen bekende Wi-Fi-netwerken.': 'No known Wi-Fi networks yet.',
+ 'Open netwerk': 'Open network',
+ 'Verborgen netwerk': 'Hidden network',
+ 'Wachtwoord wissen': 'Clear password',
+ 'Wi-Fi-naam (SSID)': 'Wi-Fi name (SSID)',
+ 'Wi-Fi-wachtwoord': 'Wi-Fi password',
+ 'Wi-Fi-profielen': 'Wi-Fi profiles',
+ 'Wacht op synchronisatie': 'Waiting to sync',
  'Ik begrijp dat de Pi wordt uitgeschakeld': 'I understand that the Pi will shut down',
  'Uitschakelen ingepland over 15 seconden.': 'Shutdown scheduled in 15 seconds.',
  'Pi uitschakelen': 'Shut down Pi',
@@ -726,6 +743,40 @@ ENGLISH = {' Volgorde opnieuw geschud.': ' Fallback order shuffled.',
  '· Globale beheerder': '· Global administrator',
  '← Naar de jukebox': '← Back to the jukebox',
  '🔒 Staat vast · speelt hierna': '🔒 Locked in · plays next'}
+
+ENGLISH.update({'Schermberichten': 'Screen messages', 'Schermbericht': 'Screen message', 'Schermberichten beheren': 'Manage screen messages', 'Laat je scherm meer vertellen.': 'Let your screen say more.', 'Wissel de muziekweergave af met aankondigingen, huisregels of een afbeelding. De muziek blijft gewoon spelen.': 'Alternate the music screen with announcements, house rules or an image. Music keeps playing.', 'Planning van schermberichten': 'Screen message schedule', 'Schermberichten inschakelen': 'Enable screen messages', 'Iedere zoveel minuten': 'Every this many minutes', 'Weergaveduur (seconden)': 'Display duration (seconds)', 'De interval loopt van start tot start. Berichten wisselen elkaar af. De eerste verschijnt na één interval; de duur moet korter zijn dan de interval.': 'The interval runs from start to start. Messages rotate in order. The first appears after one interval; duration must be shorter than the interval.', 'Ook tijdens een liveshow': 'Also during a live show', 'Ook als de jukebox offline staat': 'Also when the jukebox is offline', 'Planning opslaan': 'Save schedule', 'Je berichten': 'Your messages', 'Nieuw bericht': 'New message', 'Bericht zonder titel': 'Untitled message', 'Actief': 'Active', 'Uitgeschakeld': 'Disabled', 'Nog geen berichten. Maak je eerste bericht met tekst of een afbeelding.': 'No messages yet. Create your first message with text or an image.', 'Een test toont het opgeslagen bericht 30 seconden op alle monitors van dit event. Countdown en feestweergave hebben altijd voorrang.': 'A test shows the saved message for 30 seconds on all monitors of this event. Countdown and celebration always take priority.', 'Sluiten': 'Close', 'Titel': 'Title', 'Bijvoorbeeld: Niet binnen roken': 'For example: No smoking inside', 'Bericht': 'Message', 'Vet': 'Bold', 'Cursief': 'Italic', 'Onderstrepen': 'Underline', 'Lijn': 'Line', 'Tekstkleur': 'Text color', 'Kleur van geselecteerde tekst': 'Selected text color', 'Je tekst, met lege regels en basisopmaak…': 'Your text, with blank lines and basic formatting…', 'Selecteer tekst en kies opmaak. Enter en lege regels blijven zichtbaar. Maximaal 2000 tekens.': 'Select text and choose formatting. Enter and blank lines are preserved. Up to 2000 characters.', 'Afbeelding uploaden': 'Upload image', 'JPG, PNG of WebP, maximaal 2 MB. Een upload vervangt de huidige afbeelding.': 'JPG, PNG or WebP, up to 2 MB. An upload replaces the current image.', 'Of een HTTPS-link naar een afbeelding': 'Or an HTTPS link to an image', 'Huidige afbeelding verwijderen': 'Remove current image', 'Accent': 'Accent', 'Dit bericht opnemen in de planning': 'Include this message in the schedule', 'Voorbeeld op je monitor': 'Monitor preview', 'Afbeeldingen blijven volledig zichtbaar. De monitor past tekst en beeld aan het scherm aan.': 'Images remain fully visible. The monitor adapts text and image to the screen.', 'Alleen dit bericht wordt opgeslagen.': 'Only this message will be saved.', 'Annuleren': 'Cancel', 'Bericht opslaan': 'Save message', 'Bericht bewerken': 'Edit message', 'Dit bericht verwijderen?': 'Delete this message?', 'Gebruik een geldige HTTPS-link voor de afbeelding.': 'Use a valid HTTPS image link.', 'Afbeelding is te groot (maximaal 2 MB).': 'Image is too large (up to 2 MB).', 'Gebruik JPG, PNG of WebP voor de afbeelding.': 'Use JPG, PNG or WebP for the image.', 'Kies een geldige interval en een kortere weergaveduur.': 'Choose a valid interval and a shorter display duration.', 'Maximaal 20 berichten per event.': 'Up to 20 messages per event.', 'Titel maximaal 120 tekens; bericht maximaal 2000 tekens.': 'Title up to 120 characters; message up to 2000 characters.', 'Vul tekst in of kies een afbeelding.': 'Enter text or choose an image.'})
+
+ENGLISH.update({'Instellingen en schermen': 'Settings and screens', 'Berichten, afbeeldingen en planning': 'Messages, images and scheduling', 'Aanvragen, stemmen en wachttijden': 'Requests, votes and cooldowns', 'Kleuren, achtergrond en countdown': 'Colors, background and countdown', 'Open de weergave voor je scherm': 'Open your display view', 'Verbind of vervang je muziekspeler': 'Connect or replace your music player', 'Events, gebruikers en rechten': 'Events, users and permissions', 'Bedien de muziek en kies wat bezoekers zien.': 'Control the music and choose what visitors see.', 'Muziekspeler': 'Music player', 'Weergave': 'Display', 'Verzoekbeheer': 'Request management', 'Terug naar beheer': 'Back to management'})
+
+ENGLISH.update({
+ 'Installatiehulp': 'Installation help',
+ 'Nieuw scherm installeren': 'Install a new display',
+ 'Installeer een Raspberry Pi als IPS-monitorscherm. Dit commando gebruikt de installer en monitorsoftware van jouw server.': 'Install a Raspberry Pi as an IPS display. This command uses the installer and monitor software from your server.',
+ 'Gebruik de bereikbare basis-URL, zonder /manage of eventnaam. Je kunt deze aanpassen als de Pi een ander adres moet gebruiken.': 'Use the reachable base URL, without /manage or an event name. Change it if the Pi needs a different address.',
+ 'Bereid de Pi voor': 'Prepare the Pi',
+ 'Installeer Raspberry Pi OS Lite (32-bit) met Raspberry Pi Imager. Stel een gebruiker, netwerk en SSH in. Start de Pi en verbind via SSH of een lokaal toetsenbord.': 'Install Raspberry Pi OS Lite (32-bit) with Raspberry Pi Imager. Configure a user, networking and SSH. Boot the Pi and connect over SSH or with a local keyboard.',
+ 'Voer de installatie uit op de Pi': 'Run the installation on the Pi',
+ 'Kopieer dit hele commando naar de terminal van de Pi. De tijdelijke map voorkomt dat oude installatiebestanden worden hergebruikt.': 'Copy this entire command into the Pi terminal. The temporary directory prevents old installation files from being reused.',
+ 'Installatiecommando voor de Pi': 'Pi installation command',
+ 'Commando kopiëren': 'Copy command',
+ 'install.sh downloaden': 'Download install.sh',
+ 'Herstart na een geslaagde installatie': 'Restart after a successful installation',
+ 'Wacht tot de Pi weer online is. Het scherm meldt zichzelf automatisch aan bij deze server.': 'Wait for the Pi to come online. The display registers automatically with this server.',
+ 'Koppel het scherm aan een event': 'Assign the display to an event',
+ 'Zoek het nieuwe apparaat op deze Schermen-pagina, kies het event en klik op Opslaan. Daarna opent de Pi de monitorweergave.': 'Find the new device on this Screens page, select its event and click Save. The Pi will then open the monitor view.',
+ 'De installer maakt de ips-gebruiker en kioskconfiguratie aan. De SSH-gegevens worden na aanmelding in de apparaatkaart getoond. Gebruik voor elk nieuw scherm een nieuwe installatie; kopieer geen reeds gekoppelde apparaatidentiteit.': 'The installer creates the ips user and kiosk configuration. SSH details appear in the device card after registration. Use a fresh installation for each new display; do not copy an enrolled device identity.',
+ 'Vul een geldige http(s)-basis-URL in zonder pad, gebruikersgegevens of query.': 'Enter a valid http(s) base URL without a path, credentials or query.',
+ 'Installatiecommando gekopieerd.': 'Installation command copied.',
+ 'Commando geselecteerd. Kopieer het met Ctrl+C of via het kopieermenu.': 'Command selected. Copy it with Ctrl+C or the copy menu.'
+})
+
+ENGLISH.update({'Zichtbaarheidsperiode': 'Visibility period', 'Zichtbaar vanaf': 'Visible from', 'Zichtbaar tot': 'Visible until', 'Leeg = geen begrenzing. Binnen deze periode draait het bericht mee in de normale rotatie.': 'Blank means no limit. During this period the message participates in the normal rotation.', 'Geen begindatum': 'No start date', 'Geen einddatum': 'No end date', 'Altijd beschikbaar': 'Always available', 'Een test negeert het ingestelde datumvenster.': 'A test ignores the configured date window.', 'Kies een geldige datum en tijd in de gekozen tijdzone.': 'Choose a valid date and time in the selected timezone.', 'De einddatum moet na de begindatum liggen.': 'The end date must be after the start date.'})
+
+ENGLISH.update({'Nieuw netwerk': 'New network'})
+
+ENGLISH.update({'Muziekstatus bijwerken…': 'Updating playback status…'})
+
+ENGLISH.update({'Database tijdelijk niet bereikbaar': 'Database temporarily unavailable', 'Database tijdelijk niet bereikbaar. We proberen automatisch opnieuw.': 'The database is temporarily unavailable. We will automatically try again.', 'Zodra de verbinding terug is, opent de pagina automatisch opnieuw.': 'The page will reopen automatically when the connection is restored.', 'Je laatste actie is niet bevestigd. Controleer het resultaat voordat je deze opnieuw uitvoert.': 'Your last action has not been confirmed. Check the result before submitting it again.', 'Opnieuw proberen': 'Try again'})
 
 def translate(text, language):
     return ENGLISH.get(text, text) if language == "en" else text

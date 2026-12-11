@@ -1,6 +1,6 @@
 services:
   web:
-    image: ips-multisite:0.2.20-alpha5
+    image: ips-multisite:0.2.21-alpha3
     restart: unless-stopped
     ports:
       - "${IPS_HTTP_PORT:-8044}:8000"

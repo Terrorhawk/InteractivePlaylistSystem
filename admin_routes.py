@@ -1,4 +1,5 @@
 """Global administration and login routes. Global context provides CSRF checks."""
+import hashlib
 import json
 import re
 import secrets
@@ -78,6 +79,40 @@ def install_admin(app, query, execute, allowed, require_global, page, admin_path
                     abort(404)
                 execute(g.db, 'UPDATE monitor_devices SET event_id=?,name=? WHERE id=?',
                         (event_id or None, request.form.get('name', '').strip()[:120] or 'Raspberry Pi monitor', device_id))
+            elif action == 'monitor_wifi_add':
+                ssid = request.form.get('ssid', '').strip()
+                password = request.form.get('password', '')
+                if not ssid or len(ssid.encode('utf-8')) > 32 or any(ord(char) < 32 or ord(char) == 127 for char in ssid):
+                    abort(400, 'Ongeldige Wi-Fi-naam (SSID).')
+                if password and not (8 <= len(password.encode('utf-8')) <= 63 or (len(password) == 64 and re.fullmatch(r'[a-fA-F0-9]{64}', password))):
+                    abort(400, 'Wi-Fi-wachtwoord moet 8–63 tekens bevatten of 64 hexadecimale tekens zijn.')
+                if query('SELECT id FROM monitor_wifi_networks WHERE ssid=?', (ssid,), one=True):
+                    abort(409, 'Dit Wi-Fi-netwerk staat al in de lijst.')
+                execute(g.db, 'INSERT INTO monitor_wifi_networks(id,ssid,password,hidden,revision) VALUES (?,?,?,?,1)',
+                        (str(uuid.uuid4()), ssid, password, int(request.form.get('hidden') == 'yes')))
+            elif action == 'monitor_wifi_update':
+                network_id = request.form.get('target', '')
+                network = query('SELECT * FROM monitor_wifi_networks WHERE id=?', (network_id,), one=True)
+                if not network:
+                    abort(404)
+                ssid = request.form.get('ssid', '').strip()
+                password = request.form.get('password', '')
+                if not ssid or len(ssid.encode('utf-8')) > 32 or any(ord(char) < 32 or ord(char) == 127 for char in ssid):
+                    abort(400, 'Ongeldige Wi-Fi-naam (SSID).')
+                if password and not (8 <= len(password.encode('utf-8')) <= 63 or (len(password) == 64 and re.fullmatch(r'[a-fA-F0-9]{64}', password))):
+                    abort(400, 'Wi-Fi-wachtwoord moet 8–63 tekens bevatten of 64 hexadecimale tekens zijn.')
+                if query('SELECT id FROM monitor_wifi_networks WHERE ssid=? AND id<>?', (ssid, network_id), one=True):
+                    abort(409, 'Dit Wi-Fi-netwerk staat al in de lijst.')
+                if request.form.get('clear_password') == 'yes':
+                    password = ''
+                elif not password:
+                    password = network['password']
+                execute(g.db, 'UPDATE monitor_wifi_networks SET ssid=?,password=?,hidden=?,revision=revision+1 WHERE id=?',
+                        (ssid, password, int(request.form.get('hidden') == 'yes'), network_id))
+            elif action == 'monitor_wifi_delete':
+                if request.form.get('confirm') != 'yes':
+                    abort(400, 'Bevestig het verwijderen van het Wi-Fi-netwerk expliciet.')
+                execute(g.db, 'DELETE FROM monitor_wifi_networks WHERE id=?', (request.form.get('target', ''),))
             elif action == 'monitor_command':
                 device_id, command = request.form.get('target',''), request.form.get('command','')
                 if command not in ('os_update','software_update','reboot','shutdown','hostname','password'):
@@ -119,8 +154,12 @@ def install_admin(app, query, execute, allowed, require_global, page, admin_path
         sites = [dict(x) for x in query('SELECT * FROM sites ORDER BY name')]
         for site in sites:
             site['domains'] = '\n'.join(x['domain'] for x in query('SELECT domain FROM site_domains WHERE site_id=? ORDER BY domain', (site['id'],)))
+        wifi_revision_rows = query('SELECT id,revision FROM monitor_wifi_networks ORDER BY id')
+        wifi_revision = hashlib.sha256(json.dumps([(row['id'], int(row['revision'])) for row in wifi_revision_rows], separators=(',', ':')).encode()).hexdigest()[:16]
         return page('Globaal beheer', management=True, sites=sites,
                     users=query('SELECT id,username,global_admin FROM users ORDER BY username'),
                     events=query('SELECT events.*,sites.name AS site_name FROM events JOIN sites ON sites.id=events.site_id ORDER BY sites.name,events.name'),
                     monitors=[dict(x) | {'metadata': json.loads(x['metadata'] or '{}'), 'pending_command': x['pending_command'], 'action_status': json.loads(x['action_status'] or '{}')} for x in query('SELECT d.*,e.name AS event_name,s.name AS site_name FROM monitor_devices d LEFT JOIN events e ON e.id=d.event_id LEFT JOIN sites s ON s.id=e.site_id ORDER BY d.name')],
+                    wifi_networks=query("SELECT id,ssid,hidden,CASE WHEN password='' THEN 0 ELSE 1 END AS has_password FROM monitor_wifi_networks ORDER BY ssid"),
+                    wifi_revision=wifi_revision,
                     memberships=query("SELECT m.*,u.username,COALESCE(s.name,e.name) AS scope_name,es.name AS event_site FROM memberships m JOIN users u ON u.id=m.user_id LEFT JOIN sites s ON m.role='site' AND s.id=m.scope_id LEFT JOIN events e ON m.role='event' AND e.id=m.scope_id LEFT JOIN sites es ON es.id=e.site_id"))

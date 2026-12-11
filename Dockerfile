@@ -6,7 +6,7 @@ COPY app.py wsgi.py configuration.py database.py auth.py \
     presentation.py request_context.py admin_routes.py event_routes.py \
     layout_routes.py monitor_routes.py management.py layout.py \
     runtime.py event_store.py playback.py visitor_routes.py \
-    offline_format.py event_monitor.py media.py catalogue_service.py i18n.py release_info.py ./
+    narrowcasting.py narrowcast_routes.py offline_format.py event_monitor.py media.py catalogue_service.py i18n.py release_info.py ./
 COPY protocol ./protocol
 COPY templates ./templates
 COPY raspberry-pi ./raspberry-pi

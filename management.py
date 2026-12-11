@@ -1,7 +1,6 @@
 """Global management mutations. Every call is already authenticated + CSRF checked."""
 import re
-import sqlite3
-from flask import abort, g, request
+from flask import abort, current_app, g, request
 from werkzeug.security import generate_password_hash
 
 
@@ -62,7 +61,7 @@ def mutate(action, execute, query):
     elif action == 'event_delete':
         confirmed()
         # Match the runtime lock order: event first, then its dependent state.
-        query('SELECT id FROM events WHERE id=?' + ('' if isinstance(g.db, sqlite3.Connection) else ' FOR UPDATE'), (target,), one=True)
+        query('SELECT id FROM events WHERE id=?' + ('' if current_app.config['SQLITE_TEST_PATH'] else ' FOR UPDATE'), (target,), one=True)
         write('DELETE FROM memberships WHERE scope_id=? AND role=?', (target, 'event'))
         write('DELETE FROM event_runtime WHERE event_id=?', (target,))
         write('DELETE FROM events WHERE id=?', (target,))

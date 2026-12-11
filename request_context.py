@@ -1,13 +1,40 @@
 """Global request context, CSRF, headers, errors and database teardown. Install before event hooks."""
 import secrets
+from urllib.parse import urlsplit
+import pymysql
+from database import DatabaseUnavailable, temporary_database_error
 
-from flask import abort, g, jsonify, redirect, request, session
+from flask import abort, g, jsonify, redirect, request, session, Response
 from i18n import translate
 
 
-def install_context(app, connect, query, admin_host, admin_path, language, page):
+def database_unavailable_response(app,language):
+    g.runtime_failed=True;g.database_failed=True
+    message=translate('Database tijdelijk niet bereikbaar. We proberen automatisch opnieuw.',language)
+    if request.is_json or request.accept_mimetypes.best=='application/json' or '/api/' in request.path or request.path.endswith('/state') or request.path.endswith('/screens-state') or request.path=='/health':
+        response=jsonify(error=message,code='database_unavailable',retryAfter=5)
+        response.status_code=503
+    else:
+        recovery=request.full_path if request.query_string else request.path
+        if request.method!='GET':
+            try:previous=urlsplit(request.referrer or '')
+            except ValueError:previous=urlsplit('/')
+            recovery=(previous.path or '/')+('?' +previous.query if previous.query else '') if previous.netloc==request.host else '/'
+        # Bypass Flask's normal template context: it may query the unavailable DB.
+        html=app.jinja_env.get_template('database_unavailable.html').render(message=message,recovery_url=recovery,unconfirmed=request.method!='GET')
+        response=Response(html,status=503,mimetype='text/html')
+    response.headers['Retry-After']='5';response.headers['Cache-Control']='no-store'
+    return response
+
+
+def install_context(app, connect, query, admin_host, admin_path, language, page, availability=None):
     @app.before_request
     def context():
+        if request.path.endswith('/messages'):
+            request.max_content_length = 2*1024*1024+65536
+        if request.method=='GET' and request.endpoint in ('health_live','monitor_time','monitor_software'):
+            return None
+        if availability:availability.ensure_ready()
         g.db = connect()
         g.user = query('SELECT * FROM users WHERE id=?', (session.get('user_id', ''),), one=True)
         session.setdefault('csrf', secrets.token_urlsafe(32))
@@ -27,15 +54,31 @@ def install_context(app, connect, query, admin_host, admin_path, language, page)
     def close(error):
         db = g.pop('db', None)
         if db:
-            db.rollback()
-            db.close()
+            try:db.rollback()
+            except (DatabaseUnavailable,pymysql.Error):pass
+            finally:db.close()
     @app.after_request
     def headers(response):
-        response.headers['Cache-Control'] = 'no-store'
+        if availability and getattr(g,'db',None) and not getattr(g,'database_failed',False) and response.status_code<500:
+            availability.healthy()
+        response.headers['Cache-Control'] = 'public, max-age=31536000, immutable' if request.endpoint=='message_image' and response.status_code in (200,304) else 'no-store'
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['X-Frame-Options'] = 'DENY'
         response.headers['Referrer-Policy'] = 'same-origin'
         return response
+    @app.errorhandler(DatabaseUnavailable)
+    def database_offline(error):
+        return database_unavailable_response(app,language)
+
+    @app.errorhandler(pymysql.OperationalError)
+    @app.errorhandler(pymysql.InterfaceError)
+    def driver_error(error):
+        if not temporary_database_error(error):raise error
+        try:availability.fail(error)
+        except DatabaseUnavailable:pass
+        return database_unavailable_response(app,language)
+
+    @app.errorhandler(413)
     @app.errorhandler(400)
     @app.errorhandler(403)
     @app.errorhandler(404)
