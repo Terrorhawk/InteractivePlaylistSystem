@@ -1,0 +1,146 @@
+name: Publish Docker image
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Published release tag (blank = newest published release)"
+        required: false
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/publish-container.yml
+      - .github/scripts/container_release.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ips-container-publisher
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out publication tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: automation
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Test release selection
+        run: python -B -m unittest discover -s automation/.github/scripts -p 'test_*.py'
+
+      - name: Select a published release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_TAG: ${{ inputs.release_tag }}
+        run: python automation/.github/scripts/container_release.py
+
+      - name: Check out the selected release
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ steps.release.outputs.tag }}
+          path: source
+          persist-credentials: false
+
+      - name: Verify the embedded version
+        env:
+          EXPECTED_VERSION: ${{ steps.release.outputs.version }}
+        run: python automation/.github/scripts/container_release.py --check-source source/release_info.py --version "$EXPECTED_VERSION"
+
+      - name: Set up Node for rendered frontend checks
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: Install test dependencies
+        working-directory: source
+        run: python -m pip install -r requirements.txt
+
+      - name: Test release sources
+        working-directory: source
+        env:
+          PYTHONPATH: .
+        run: python -B -m unittest discover -s tests -p 'test_*.py'
+
+      - name: Set up ARM emulation
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build a local image for smoke testing
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: source
+          file: source/Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: ips-smoke:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Check packaged application and Pi version
+        env:
+          EXPECTED_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          docker run --rm -e EXPECTED_VERSION ips-smoke:ci python -c "import os, pathlib, app; from release_info import VERSION; assert VERSION == os.environ['EXPECTED_VERSION']; assert pathlib.Path('raspberry-pi/VERSION').read_text().strip() == VERSION; assert os.getuid() != 0; print('Image smoke test passed:', VERSION)"
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish Intel/AMD and ARM64 images
+        id: image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: source
+          file: source/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.release.outputs.image }}:${{ steps.release.outputs.version }}
+          labels: |
+            org.opencontainers.image.title=Interactive Playlist System
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.url=https://github.com/${{ github.repository }}/releases/tag/${{ steps.release.outputs.tag }}
+            org.opencontainers.image.version=${{ steps.release.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Write image details
+        env:
+          IMAGE: ${{ steps.release.outputs.image }}
+          VERSION: ${{ steps.release.outputs.version }}
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          {
+            echo "## Published Docker image"
+            echo
+            echo "\`$IMAGE:$VERSION\`"
+            echo
+            echo "Digest: \`$DIGEST\`"
+            echo
+            echo "Platforms: linux/amd64, linux/arm64."
+            echo "Alpha/beta/rc releases never overwrite a latest tag."
+          } >> "$GITHUB_STEP_SUMMARY"
+

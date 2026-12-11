@@ -2,7 +2,13 @@
 
 IPS is a self-hosted jukebox for events. Guests request and vote for tracks from YouTube Music. Event managers configure request limits and fallback playlists. A connected IPS player plays the queue, and a TV monitor shows the current track, countdown, artwork and upcoming requests.
 
-## Quick start
+## Docker images and easy updates
+
+Prebuilt server images are published to **GitHub Container Registry** for Intel/AMD and ARM64. Use `compose.registry.external-db.yaml` for an existing MariaDB or `compose.registry.yaml` for a standalone installation. Set `IPS_IMAGE_TAG` to a published version and keep your existing database and environment settings.
+
+See **[Docker installation and updates](DOCKER.md)** for Synology Container Manager, Debian/Portainer, migration and release publishing. No source uploads or local builds are needed for this installation method. If you already run a newer local alpha than the published image, wait for that version's release rather than downgrading.
+
+## Build from source
 
 1. Download and extract the installation ZIP from [Releases](https://github.com/Terrorhawk/InteractivePlaylistSystem/releases), or clone this repository.
 2. Copy `.env.example` to `.env`. Replace the example credentials and set `IPS_ADMIN_URL` to your full administration URL, such as `http://localhost:8044/manage`. Set `IPS_LANGUAGE` to `en` or `nl`.
