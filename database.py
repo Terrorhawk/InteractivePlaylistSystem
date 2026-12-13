@@ -5,6 +5,7 @@ import uuid
 import time
 from threading import Lock
 import pymysql
+from runtime_storage import schema_statements, INDEXES, migrate_legacy
 from flask import g
 from werkzeug.security import generate_password_hash
 
@@ -103,6 +104,7 @@ class Database:
 
 
 def initialize(app, db):
+    owner = db
     connect, execute = db.connect, db.execute
     with app.app_context():
         db = connect()
@@ -115,6 +117,17 @@ def initialize(app, db):
                 schema_lock=True
             for sql in SCHEMA:
                 execute(db, sql)
+            event_encoding = {}
+            if not app.config['SQLITE_TEST_PATH']:
+                column = execute(db, "SELECT CHARACTER_SET_NAME,COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='events' AND COLUMN_NAME='id'").fetchone()
+                event_encoding = dict(event_charset=column['CHARACTER_SET_NAME'], event_collation=column['COLLATION_NAME'])
+            for sql in schema_statements(app.config['SQLITE_TEST_PATH'], **event_encoding):
+                execute(db, sql)
+            for name, table, columns in INDEXES:
+                if app.config['SQLITE_TEST_PATH']:
+                    execute(db, f'CREATE INDEX IF NOT EXISTS {name} ON {table} ({columns})')
+                elif not execute(db, f'SHOW INDEX FROM {table} WHERE Key_name=?', (name,)).fetchone():
+                    execute(db, f'CREATE INDEX {name} ON {table} ({columns})')
             if not app.config['SQLITE_TEST_PATH']:
                 column=execute(db, "SHOW COLUMNS FROM events LIKE 'settings'").fetchone()
                 if column['Type'].lower()!='longtext':
@@ -124,12 +137,13 @@ def initialize(app, db):
                 if name not in columns:
                     execute(db, 'ALTER TABLE monitor_devices ADD COLUMN '+name+' '+definition)
             versions = execute(db, 'SELECT version FROM schema_version').fetchall()
-            if versions and any(row['version'] not in (1, 2, 3) for row in versions):
+            if versions and any(row['version'] not in (1, 2, 3, 4) for row in versions):
                 raise ValueError('Niet ondersteunde schemaversie')
+            migrate_legacy(app, owner, db)
             if not versions:
-                execute(db, 'INSERT INTO schema_version VALUES (3)')
-            elif any(row['version'] in (1, 2) for row in versions):
-                execute(db, 'UPDATE schema_version SET version=3 WHERE version IN (1,2)')
+                execute(db, 'INSERT INTO schema_version VALUES (4)')
+            elif any(row['version'] in (1, 2, 3) for row in versions):
+                execute(db, 'UPDATE schema_version SET version=4 WHERE version IN (1,2,3)')
             if not execute(db, 'SELECT id FROM users WHERE global_admin=1').fetchone():
                 username, password = app.config['ADMIN_USERNAME'], app.config['ADMIN_PASSWORD']
                 if not username or not password or len(password) < 8:

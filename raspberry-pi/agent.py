@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import json, os, secrets, subprocess, threading, time, platform, socket, re, shutil, logging
+import json, os, secrets, subprocess, threading, time, platform, socket, re, shutil, logging, ipaddress
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
@@ -7,17 +7,32 @@ import urllib.request, urllib.error
 
 ROOT=Path('/var/lib/ips-monitor')
 STATE=ROOT/'state.json'; SERVER=''; ID=''
-SETUP_PASS=os.environ.get('SETUP_PASSWORD','ips-screen-setup')
+BOOT=Path('/boot/firmware') if Path('/boot/firmware/ips-monitor').exists() else Path('/boot')
+DEVICE_ID=BOOT/'ips-monitor'/'device-id'
+PASSWORD_HASH=BOOT/'ips-monitor'/'ips-password.hash'
+SETUP_CODE=f'{secrets.randbelow(1_000_000):06d}'
 NETWORK_STARTUP_GRACE=30
 
 logging.basicConfig(level=logging.INFO,format='%(asctime)s %(levelname)s %(message)s')
 
 def machine_id():
- p=Path('/etc/machine-id')
- value=p.read_text().strip() if p.exists() else ''
- if len(value)<32:
-  value=secrets.token_hex(16); p.write_text(value+'\n')
+ value=DEVICE_ID.read_text().strip() if DEVICE_ID.exists() else ''
+ if not re.fullmatch(r'[0-9a-f]{32}',value):
+  p=Path('/etc/machine-id')
+  previous=p.read_text().strip() if p.exists() else ''
+  value=previous if re.fullmatch(r'[0-9a-f]{32}',previous) else secrets.token_hex(16)
+  DEVICE_ID.parent.mkdir(parents=True,exist_ok=True)
+  temporary=DEVICE_ID.with_suffix('.tmp'); temporary.write_text(value+'\n'); temporary.replace(DEVICE_ID)
  return value
+
+def persist_ips_password_hash():
+ try:
+  line=next(row for row in Path('/etc/shadow').read_text().splitlines() if row.startswith('ips:'))
+  value=line.split(':',2)[1]
+  if value and value not in ('!','*'):
+   PASSWORD_HASH.parent.mkdir(parents=True,exist_ok=True)
+   temporary=PASSWORD_HASH.with_suffix('.tmp'); temporary.write_text(value+'\n'); temporary.chmod(0o600); temporary.replace(PASSWORD_HASH)
+ except Exception as error:logging.warning('Could not persist the ips password hash: %s',type(error).__name__)
 def ensure_user():
  if os.geteuid()!=0:return
  if subprocess.run(['id','ips'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode:
@@ -26,6 +41,7 @@ def ensure_user():
   words=('pizza','auto','doos','weer','fiets','appel','maan','stoel','water','koffie','groen','zon','boek','raam','brood','kat')
   password='-'.join(secrets.choice(words) for _ in range(4))
   subprocess.run(['chpasswd'],input='ips:'+password,text=True,check=True)
+  persist_ips_password_hash()
   ROOT.joinpath('ssh-password').write_text(password); ROOT.joinpath('ssh-password').chmod(0o600)
  subprocess.run(['usermod','-aG','sudo','ips'],check=False)
 def load():
@@ -50,6 +66,11 @@ def network_link_active():
    if fields[1].strip().lower().startswith(('connecting','connected')):return True
  except Exception:pass
  return False
+def external_network_active():
+ try:
+  rows=command(['nmcli','-t','--escape','no','-f','NAME,TYPE,DEVICE','connection','show','--active']).splitlines()
+  return any(len(row.split(':',2))==3 and row.split(':',2)[1] in ('802-11-wireless','802-3-ethernet') and row.split(':',2)[0] not in ('Hotspot',) and not row.split(':',2)[0].startswith('IPS-Setup-') for row in rows)
+ except Exception:return False
 def metadata():
  iface=command(['sh','-c','ip route get 1.1.1.1 | sed -n "s/.* dev \\([^ ]*\\).*/\\1/p"'])
  ip=command(['sh','-c',f"ip -4 -o addr show {iface} 2>/dev/null | awk '{{print $4}}' | cut -d/ -f1 | head -1"]) if iface else ''
@@ -126,8 +147,12 @@ def report_progress(state):
  if path.exists():
   value=json.loads(path.read_text())
   if value.get('state')=='running' and re.fullmatch(r'[a-zA-Z0-9-]{1,64}',value.get('id','')):
+   transaction_path=BOOT/'ips-monitor'/'update-transaction.json'
+   transaction={}
+   try:transaction=json.loads(transaction_path.read_text())
+   except Exception:pass
    unit='ips-monitor-job-'+value['id']+'.service'
-   if subprocess.run(['systemctl','is-active','--quiet',unit],check=False,timeout=10).returncode:
+   if transaction.get('id')!=value['id'] and subprocess.run(['systemctl','is-active','--quiet',unit],check=False,timeout=10).returncode:
     value.update(state='failed',message='Opdracht onderbroken; proces draait niet meer.')
     path.write_text(json.dumps(value));path.chmod(0o600)
   try:http_json(SERVER+'/api/monitor/v1/'+ID+'/command-result',state,'POST',value)
@@ -145,7 +170,7 @@ def run_command(job):
    update_dir=ROOT/'software-update'
    shutil.rmtree(update_dir,ignore_errors=True)
    update_dir.mkdir(mode=0o700)
-   for filename in ('agent.py','launcher.py','jobs.py','setup.html','install.sh',
+   for filename in ('agent.py','launcher.py','jobs.py','setup.html','install.sh','overlay_update.py','restore_state.py',
                     'ips-display.plymouth','ips-display.script',
                     'ips-plymouth-1280x720.png','ips-plymouth-cover.png',
                     'ips-plymouth-track.png','ips-plymouth-fill.png'):
@@ -168,10 +193,53 @@ def run_command(job):
 def start_ap():
  ssid='IPS-Setup-'+ID[-4:]
  try:
-  subprocess.run(['nmcli','device','wifi','hotspot','ifname','wlan0','ssid',ssid,'password',SETUP_PASS],check=True,timeout=15)
-  subprocess.run(['nmcli','connection','modify','Hotspot','ipv4.addresses','192.168.4.1/24','ipv4.method','shared'],check=False)
-  subprocess.Popen(['dnsmasq','--no-daemon','--interface=wlan0','--bind-interfaces','--dhcp-range=192.168.4.10,192.168.4.100,12h','--address=/#/192.168.4.1'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
- except Exception: pass
+  devices=command(['nmcli','-t','--escape','no','-f','DEVICE,TYPE,STATE','device','status']).splitlines()
+  wifi=next((line.split(':',2)[0] for line in devices if len(line.split(':',2))==3 and line.split(':',2)[1]=='wifi' and not line.startswith('p2p-')),None)
+  if not wifi:raise RuntimeError('NetworkManager reports no Wi-Fi interface')
+  logging.info('Starting setup hotspot %s on %s',ssid,wifi)
+  # Prevent saved client profiles from immediately reclaiming wlan0 while the
+  # setup AP is running. The profile used by the user is re-enabled below.
+  profiles=command(['nmcli','-t','--escape','no','-g','NAME,TYPE','connection','show']).splitlines()
+  for row in profiles:
+   fields=row.split(':',1)
+   if len(fields)==2 and fields[1]=='802-11-wireless' and fields[0] not in ('Hotspot',ssid):
+    subprocess.run(['nmcli','connection','modify',fields[0],'connection.autoconnect','no'],check=False,capture_output=True,text=True,timeout=10)
+  subprocess.run(['nmcli','connection','delete','Hotspot'],check=False,capture_output=True,text=True,timeout=10)
+  subprocess.run(['nmcli','connection','delete',ssid],check=False,capture_output=True,text=True,timeout=10)
+  result=subprocess.run(['nmcli','connection','add','type','wifi','ifname',wifi,'con-name',ssid,'ssid',ssid,
+                        '802-11-wireless.mode','ap','802-11-wireless.band','bg','connection.autoconnect','no',
+                        'ipv4.method','shared','ipv4.addresses','192.168.4.1/24','ipv6.method','ignore'],
+                       check=True,capture_output=True,text=True,timeout=20)
+  logging.info('Created setup AP profile: %s',result.stdout.strip())
+  subprocess.run(['nmcli','connection','up',ssid,'ifname',wifi],check=True,capture_output=True,text=True,timeout=40)
+  connection=ssid
+  active=command(['nmcli','-t','--escape','no','-f','NAME,DEVICE','connection','show','--active'])
+  if not any(row.endswith(':'+wifi) and row.split(':',1)[0]==connection for row in active.splitlines()):
+   raise RuntimeError('NetworkManager did not activate the setup hotspot')
+  enable_portal_redirect(wifi)
+  logging.info('Setup hotspot %s is active at http://192.168.4.1:8766',ssid)
+  return True
+ except Exception as error:
+  detail=getattr(error,'stderr','') or str(error)
+  logging.error('Could not start Wi-Fi setup hotspot: %s',detail.strip())
+  return False
+
+def enable_portal_redirect(iface):
+ try:
+  subprocess.run(['nft','add','table','ip','ips_portal'],check=False,capture_output=True,text=True,timeout=5)
+  subprocess.run(['nft','add','chain','ip','ips_portal','prerouting','{','type','nat','hook','prerouting','priority','dstnat',';','policy','accept',';','}'],check=False,capture_output=True,text=True,timeout=5)
+  subprocess.run(['nft','flush','chain','ip','ips_portal','prerouting'],check=True,capture_output=True,text=True,timeout=5)
+  subprocess.run(['nft','add','rule','ip','ips_portal','prerouting','iifname',iface,'tcp','dport','80','redirect','to',':8766'],check=True,capture_output=True,text=True,timeout=5)
+  logging.info('Captive portal HTTP redirect enabled on %s',iface)
+ except Exception as error:logging.error('Could not enable captive portal HTTP redirect on %s: %s',iface,error)
+
+def disable_portal_redirect():
+ try:
+  existing=subprocess.run(['nft','list','table','ip','ips_portal'],capture_output=True,text=True,timeout=5)
+  if existing.returncode==0:
+   subprocess.run(['nft','delete','table','ip','ips_portal'],check=True,capture_output=True,text=True,timeout=5)
+   logging.info('Captive portal HTTP redirect disabled after network connection')
+ except Exception as error:logging.error('Could not disable captive portal HTTP redirect: %s',error)
 
 def http_json(url, state, method='GET', payload=None):
  data=json.dumps(payload).encode() if payload is not None else None
@@ -208,6 +276,7 @@ def poll():
  while True:
   state=load()
   if connected():
+   if external_network_active():disable_portal_redirect()
    if state.pop('wifi_setup',None) is not None:save(state)
    try:
     if not state.get('secret'):
@@ -233,28 +302,45 @@ def poll():
      save(state)
      navigate_browser(new_url)
    except Exception: pass
-  elif not state.get('wifi_setup') and time.monotonic()>=startup_deadline and not network_link_active():
-   logging.info('No network link after startup grace period; starting Wi-Fi setup hotspot')
-   threading.Thread(target=start_ap,daemon=True).start(); state['wifi_setup']=True; save(state)
+  elif time.monotonic()>=startup_deadline and not external_network_active():
+   ap_active=any(row.split(':',1)[0].startswith(('Hotspot','IPS-Setup-')) for row in command(['nmcli','-t','--escape','no','-f','NAME,DEVICE','connection','show','--active']).splitlines())
+   if not ap_active:
+    state['wifi_setup']=bool(start_ap()); save(state)
   time.sleep(15)
 
 class Handler(BaseHTTPRequestHandler):
  def do_GET(self):
-  if self.path=='/status': body=json.dumps({'connected':connected(),'id':ID}).encode(); typ='application/json'
+  if self.path=='/status': body=json.dumps({'connected':connected(),'network_link':external_network_active(),'hotspot_active':any(row.split(':',1)[0].startswith(('Hotspot','IPS-Setup-')) for row in command(['nmcli','-t','--escape','no','-f','NAME,DEVICE','connection','show','--active']).splitlines()),'id':ID,'hotspot_ssid':'IPS-Setup-'+ID[-4:],'setup_url':'http://192.168.4.1'}).encode(); typ='application/json'
+  elif self.path=='/setup-code':
+   if not ipaddress.ip_address(self.client_address[0]).is_loopback:
+    self.send_error(403); return
+   body=json.dumps({'code':SETUP_CODE}).encode(); typ='application/json'
   elif self.path=='/networks':
    rows=command(['nmcli','-t','--escape','no','-f','SSID','device','wifi','list']).splitlines()
    body=json.dumps(sorted(set(x for x in rows if x))).encode(); typ='application/json'
   else: body=Path('/opt/ips-monitor/setup.html').read_bytes(); typ='text/html; charset=utf-8'
   self.send_response(200); self.send_header('Content-Type',typ); self.end_headers(); self.wfile.write(body)
  def do_POST(self):
+  global SETUP_CODE
   fields=parse_qs(self.rfile.read(int(self.headers.get('Content-Length','0'))).decode())
+  if not secrets.compare_digest(fields.get('setup_code',[''])[0],SETUP_CODE):
+   self.send_error(403,'Setupcode onjuist; neem de code over van het Pi-scherm.'); return
   ssid=fields.get('ssid',[''])[0]; password=fields.get('password',[''])[0]
   if not ssid or len(ssid)>32 or len(password)>128: self.send_error(400); return
   try:
+   logging.info('Wi-Fi setup connection requested for SSID %s',ssid)
    subprocess.run(['nmcli','device','wifi','connect',ssid,'password',password],check=True,timeout=40,capture_output=True)
+   active=command(['nmcli','-g','GENERAL.CONNECTION','device','show','wlan0'])
+   if active and active!='--':subprocess.run(['nmcli','connection','modify',active,'connection.autoconnect','yes'],check=False,capture_output=True,timeout=10)
    subprocess.run(['nmcli','connection','delete','Hotspot'],check=False,capture_output=True)
-   self.send_response(200); self.end_headers(); self.wfile.write('Verbonden. Je kunt dit venster sluiten.'.encode())
-  except Exception:self.send_error(400,'Wi-Fi aanmelden mislukt')
+   subprocess.run(['nmcli','connection','delete','IPS-Setup-'+ID[-4:]],check=False,capture_output=True)
+   disable_portal_redirect()
+   SETUP_CODE=f'{secrets.randbelow(1_000_000):06d}'
+   logging.info('Wi-Fi connection to %s succeeded; setup hotspot profile removed',ssid)
+   self.send_response(200); self.end_headers(); self.wfile.write('Wifi opgeslagen en verbinding gestart. Je kunt dit venster sluiten.'.encode())
+  except Exception as error:
+   logging.warning('Wi-Fi setup connection failed for SSID %s: %s',ssid,error)
+   self.send_error(400,'Wi-Fi aanmelden mislukt')
  def log_message(self,*a):pass
 def main():
  global SERVER, ID

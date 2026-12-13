@@ -11,7 +11,7 @@ fi
 
 # A standalone copy downloaded with curl has no sibling files. Fetch the
 # installer payload from the same server release before changing the system.
-for payload in agent.py launcher.py jobs.py setup.html ips-display.plymouth ips-display.script \
+for payload in agent.py launcher.py jobs.py setup.html overlay_update.py restore_state.py ips-display.plymouth ips-display.script \
   ips-plymouth-1280x720.png ips-plymouth-cover.png ips-plymouth-track.png ips-plymouth-fill.png; do
   if [[ ! -s "$SCRIPT_DIR/$payload" ]]; then
     curl -fsSL "$SERVER_URL/api/monitor/v1/software/$payload" -o "$SCRIPT_DIR/$payload"
@@ -32,9 +32,78 @@ systemctl disable --now apt-daily.timer apt-daily-upgrade.timer 2>/dev/null || t
 
 apt-get update
 apt-get install -y --no-install-recommends \
-  chromium dnsmasq network-manager openbox plymouth plymouth-themes python3 raspi-config systemd-timesyncd unclutter-xfixes \
+  chromium dnsmasq network-manager nftables openbox overlayroot plymouth plymouth-themes python3 raspi-config systemd-timesyncd unclutter-xfixes \
   x11-xserver-utils xinit xserver-xorg xserver-xorg-input-libinput \
   xserver-xorg-video-fbdev
+
+# Swap files on the overlay's read-only lower filesystem cannot be activated.
+# Use compressed RAM swap so low-memory Pi models keep headroom without SD writes.
+install -d -m 0755 /etc/rpi/swap.conf.d
+cat >/etc/rpi/swap.conf.d/80-ips-zram.conf <<'EOF'
+[Main]
+Mechanism=zram
+
+[Zram]
+RamMultiplier=0.5
+MaxSizeMiB=512
+EOF
+
+# Keep the writable boot partition for device state and update staging. Protect
+# its files from non-root Linux users while retaining normal firmware access.
+BOOT_MOUNT=/boot/firmware
+[[ -d "$BOOT_MOUNT" ]] || BOOT_MOUNT=/boot
+PERSIST_ROOT="$BOOT_MOUNT/ips-monitor"
+python3 - "$BOOT_MOUNT" <<'PYFSTAB'
+from pathlib import Path
+import sys
+mountpoint = sys.argv[1]
+path = Path('/etc/fstab')
+lines = path.read_text().splitlines()
+updated = []
+for line in lines:
+    fields = line.split()
+    if len(fields) >= 4 and fields[1] == mountpoint and not fields[0].startswith('#'):
+        options = [x for x in fields[3].split(',') if x and x != 'ro']
+        for option in ('fmask=0177', 'dmask=0077'):
+            if option not in options:
+                options.append(option)
+        fields[3] = ','.join(options)
+        line = '\t'.join(fields)
+    updated.append(line)
+path.write_text('\n'.join(updated) + '\n')
+PYFSTAB
+mount -o remount,rw,fmask=0177,dmask=0077 "$BOOT_MOUNT"
+install -d -o root -g root -m 0700 "$PERSIST_ROOT/state" "$PERSIST_ROOT/network-connections"
+
+# State written under /var/lib must survive the tmpfs root overlay. Copy the
+# existing state first, including any in-flight update package, then replace
+# the path with a symlink to the writable boot partition.
+if [[ -L /var/lib/ips-monitor ]]; then
+  current_state="$(readlink -f /var/lib/ips-monitor)"
+  if [[ "$current_state" != "$PERSIST_ROOT/state" ]]; then
+    cp -a /var/lib/ips-monitor/. "$PERSIST_ROOT/state/" 2>/dev/null || true
+    rm /var/lib/ips-monitor
+    ln -s "$PERSIST_ROOT/state" /var/lib/ips-monitor
+  fi
+elif [[ -d /var/lib/ips-monitor ]]; then
+  cp -a /var/lib/ips-monitor/. "$PERSIST_ROOT/state/"
+  rm -rf /var/lib/ips-monitor
+  ln -s "$PERSIST_ROOT/state" /var/lib/ips-monitor
+else
+  ln -s "$PERSIST_ROOT/state" /var/lib/ips-monitor
+fi
+
+# Keep NetworkManager's normal keyfile path while storing profiles outside the
+# disposable root overlay. The boot mount's file mask keeps them root-only.
+NM_CONNECTIONS=/etc/NetworkManager/system-connections
+if [[ ! -L "$NM_CONNECTIONS" ]]; then
+  install -d -o root -g root -m 0700 "$PERSIST_ROOT/network-connections"
+  if [[ -d "$NM_CONNECTIONS" ]]; then
+    cp -a "$NM_CONNECTIONS"/. "$PERSIST_ROOT/network-connections/" 2>/dev/null || true
+    rm -rf "$NM_CONNECTIONS"
+  fi
+  ln -s "$PERSIST_ROOT/network-connections" "$NM_CONNECTIONS"
+fi
 
 # The working Pi 2 setup uses FKMS with X11/fbdev. Keep all other boot options intact.
 BOOT_CONFIG=/boot/firmware/config.txt
@@ -80,6 +149,13 @@ done
 
 systemctl enable --now NetworkManager
 
+# Captive portal DNS for shared-mode setup hotspots. The hotspot itself uses
+# 192.168.4.1, and the agent redirects HTTP probes to its local setup page.
+install -d -m 0755 /etc/NetworkManager/dnsmasq-shared.d
+cat >/etc/NetworkManager/dnsmasq-shared.d/ips-captive-portal.conf <<'EOF'
+address=/#/192.168.4.1
+EOF
+
 # Keep the clock accurate for event countdowns. timesyncd retries when network
 # access becomes available and polls again regularly while the Pi is online.
 install -d -m 0755 /etc/systemd/timesyncd.conf.d
@@ -91,7 +167,7 @@ EOF
 timedatectl set-ntp true
 systemctl enable --now systemd-timesyncd.service
 
-install -d -m 0750 /opt/ips-monitor /etc/ips-monitor /var/lib/ips-monitor
+install -d -m 0750 /opt/ips-monitor /etc/ips-monitor
 if ! id ips >/dev/null 2>&1; then useradd -m -s /bin/bash -G sudo ips; fi
 usermod -aG sudo ips
 install -d -o ips -g ips -m 0750 /home/ips/.config/openbox
@@ -106,7 +182,8 @@ with open(sys.argv[2], 'wb') as output:
     output.write(data)
 PYJOB
 fi
-install -m 0755 "$SCRIPT_DIR/agent.py" "$SCRIPT_DIR/launcher.py" "$SCRIPT_DIR/jobs.py" /opt/ips-monitor/
+install -m 0755 "$SCRIPT_DIR/agent.py" "$SCRIPT_DIR/launcher.py" "$SCRIPT_DIR/jobs.py" \
+  "$SCRIPT_DIR/overlay_update.py" "$SCRIPT_DIR/restore_state.py" /opt/ips-monitor/
 install -m 0644 "$SCRIPT_DIR/setup.html" /opt/ips-monitor/setup.html
 install -m 0644 "$SCRIPT_DIR/VERSION" /opt/ips-monitor/VERSION
 
@@ -117,7 +194,8 @@ install -d -m 0755 "$PLYMOUTH_THEME"
 install -m 0644 "$SCRIPT_DIR/ips-display.plymouth" "$SCRIPT_DIR/ips-display.script" \
   "$SCRIPT_DIR/ips-plymouth-1280x720.png" "$SCRIPT_DIR/ips-plymouth-cover.png" \
   "$SCRIPT_DIR/ips-plymouth-track.png" "$SCRIPT_DIR/ips-plymouth-fill.png" "$PLYMOUTH_THEME/"
-plymouth-set-default-theme -R ips-display
+plymouth-set-default-theme ips-display
+update-initramfs -u -k "$(uname -r)"
 
 install -d -m 0755 /etc/chromium/policies/managed
 cat >/etc/chromium/policies/managed/ips-kiosk.json <<'EOF'
@@ -141,7 +219,7 @@ chmod 0755 /usr/local/bin/ips-chromium
 cat >/etc/systemd/system/ips-monitor-agent.service <<'EOF'
 [Unit]
 Description=IPS Raspberry Pi monitor enrollment and Wi-Fi setup
-After=NetworkManager.service network-online.target
+After=NetworkManager.service ips-device-state.service ips-overlay-update.service network-online.target
 Wants=network-online.target
 [Service]
 Type=simple
@@ -161,6 +239,33 @@ After=network.target
 ExecStart=/usr/bin/python3 /opt/ips-monitor/launcher.py
 Restart=always
 RestartSec=3
+[Install]
+WantedBy=multi-user.target
+EOF
+
+cat >/etc/systemd/system/ips-device-state.service <<'EOF'
+[Unit]
+Description=Restore IPS persistent device settings
+After=local-fs.target
+Before=NetworkManager.service ssh.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/ips-monitor/restore_state.py
+RemainAfterExit=yes
+[Install]
+WantedBy=multi-user.target
+EOF
+
+cat >/etc/systemd/system/ips-overlay-update.service <<'EOF'
+[Unit]
+Description=Apply staged IPS and Raspberry Pi OS updates
+After=local-fs.target NetworkManager.service ips-device-state.service
+Wants=NetworkManager.service
+Before=ips-monitor-agent.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/ips-monitor/overlay_update.py resume
+TimeoutStartSec=2h
 [Install]
 WantedBy=multi-user.target
 EOF
@@ -248,16 +353,29 @@ for package in cloud-init udisks2 upower; do
   fi
 done
 
-apt-mark manual chromium dnsmasq network-manager openbox plymouth plymouth-themes python3 raspi-config unclutter-xfixes \
+apt-mark manual chromium dnsmasq network-manager openbox overlayroot plymouth plymouth-themes python3 raspi-config unclutter-xfixes \
   x11-xserver-utils xinit xserver-xorg xserver-xorg-input-libinput \
   xserver-xorg-video-fbdev
 apt-get autoremove --purge -y
 
 systemctl daemon-reload
-systemctl enable --now ips-monitor-agent.service ips-monitor-launcher.service
-systemctl restart ips-monitor-agent.service ips-monitor-launcher.service
+systemctl enable ips-device-state.service ips-overlay-update.service
+if [ "${IPS_OVERLAY_TRANSACTION:-0}" != 1 ]; then
+  systemctl enable --now ips-monitor-agent.service ips-monitor-launcher.service
+  systemctl restart ips-monitor-agent.service ips-monitor-launcher.service
+else
+  # The update manager is ordered before the agent; don't wait on it from inside
+  # its own transaction while enabling services.
+  systemctl enable ips-monitor-agent.service ips-monitor-launcher.service
+fi
 systemctl set-default multi-user.target
 systemctl enable getty@tty1.service
 systemctl restart getty@tty1.service
+
+# Initial installation migrates state first, then enables root overlay and reboots.
+# Transactional software updates are already running in the writable update phase.
+if [ "${IPS_OVERLAY_TRANSACTION:-0}" != 1 ]; then
+  python3 /opt/ips-monitor/overlay_update.py enable-initial
+fi
 
 echo 'Openbox/X11 kiosk is configured for tty1 auto-login; reboot to apply boot video settings.'

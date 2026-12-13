@@ -664,7 +664,11 @@ class RuntimeTests(unittest.TestCase):
         self.load_many_fallback()
         def stored():
             db=sqlite3.connect(self.config['SQLITE_TEST_PATH'])
-            try:return json.loads(db.execute('SELECT payload FROM event_runtime').fetchone()[0])['namespace']
+            try:
+                from runtime_storage import RuntimeStore
+                db.row_factory=sqlite3.Row
+                eid=db.execute('SELECT id FROM events').fetchone()['id']
+                return RuntimeStore(eid,lambda c,s,a=():c.execute(s,a),db).load()['namespace']
             finally:db.close()
         before=[x['id'] for x in stored()['fallback_tracks']]
         with patch('playback.random.shuffle',side_effect=lambda x:x.reverse()):
@@ -932,7 +936,7 @@ class CrudTests(unittest.TestCase):
             db.commit()
         finally:db.close()
         app=create_app(self.config)
-        self.assertEqual(self.row('schema_version')['version'],3)
+        self.assertEqual(self.row('schema_version')['version'],4)
         client=app.test_client();self.login(client)
         self.assertIn(b'Testevent',client.get('/party/settings').data)
 

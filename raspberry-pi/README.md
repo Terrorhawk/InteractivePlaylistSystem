@@ -12,7 +12,7 @@ The installer disables the unused Bluetooth, standalone dnsmasq, cloud-init, UAR
 
 The `ips` account has sudo rights. The agent generates its random four-word password on first boot and reports it in the global admin tile. No device ID, enrollment token, Wi-Fi password, or SSH password is stored in the master image. Before cloning/finalizing the master image, log in as `ips` (or root) and run `sudo ./prepare-master-image.sh`; it removes the legacy `pi` account and clears device identity and credentials. On first boot each copy generates a fresh identity and password.
 
-If no network is available, the agent waits 30 seconds for saved Wi-Fi or Ethernet to connect, then starts its temporary `IPS-Setup-xxxx` Wi-Fi access point and serves the Wi-Fi form at `http://192.168.4.1:8766`. It leaves an active or connecting network link alone. A not-yet-assigned screen also shows the local setup page. After it joins Wi-Fi or Ethernet and can reach the server, enrollment and screen assignment resume. The device keeps its last monitor URL and browser-cached monitor state while internet is down.
+If no network is available, the agent waits 30 seconds for saved Wi-Fi or Ethernet to connect, then starts its temporary open `IPS-Setup-xxxx` Wi-Fi access point. The setup page shows a six-digit code on the Pi screen, redirects captive HTTP traffic to the portal, and is available at `http://192.168.4.1` without a port number. Nearby Wi-Fi networks refresh while the page is open. The setup hotspot stops after a Wi-Fi connection succeeds. It leaves an active or connecting network link alone. A not-yet-assigned screen also shows the local setup page. After it joins Wi-Fi or Ethernet and can reach the server, enrollment and screen assignment resume. The device keeps its last monitor URL and browser-cached monitor state while internet is down.
 
 ## Remote management
 
@@ -21,6 +21,14 @@ Tiles report hostname, board model, serial, MAC, IP, active network, OS, archite
 Global administration can manage the default Wi-Fi profiles for all enrolled Pi screens. The agent downloads these profiles from the authenticated config endpoint over HTTPS and stores them in NetworkManager. A new Pi must first reach the server through Ethernet or the local Wi-Fi setup before it can receive the profiles. Centrally managed profiles use a low autoconnect priority, and changes to an active profile are deferred until the Pi is no longer using it.
 
 A remote shutdown provides a graceful power-off when the Pi is reachable. It does not protect against unexpected power loss or someone pulling the plug; the device still needs a suitable UPS for that, or a separately designed read-only filesystem configuration. Do not remove power until the Pi has shut down.
+
+## RAM overlay and durable device state
+
+The installer stores `/var/lib/ips-monitor` and NetworkManager Wi-Fi profiles on the writable boot partition, then enables `overlayroot=tmpfs` for the root filesystem. Root changes made during normal operation are temporary and disappear at reboot; the boot partition remains writable for device identity, enrollment, the last monitor URL, job state, update staging and NetworkManager profiles. Hostname and the `ips` password hash are restored early at boot from that persistent state. The global master-image preparation script clears this partition state and must be run while the overlay is off; it refuses to continue when the root filesystem is currently overlaid.
+
+An OS or IPS agent update displays an on-screen update notice. Updates use a two-reboot sequence: the first reboot temporarily starts with a writable root, then the update is applied; the second reboot re-enables and verifies the RAM overlay. The notice explains that the monitor may restart more than once and asks that power remain connected. An OS update requested before the first overlay setup may need one reboot to enable it. If overlay verification fails, the Pi leaves root writable and keeps an update error visible so it can be repaired remotely.
+
+The boot partition deliberately remains writable and is not a read-only mount. This is required for update staging and durable state. Wi-Fi credentials on that partition are protected from normal Linux users by mount masks, but a person with physical access to the SD card can read them. The root overlay reduces filesystem writes and limits damage from an abrupt power cut; it does not prevent corruption of the boot partition or SD-card hardware failure. The browser profile/cache is temporary, so cached pages may need to download again after a reboot without internet. Keep the last monitor URL on the server reachable when the Pi is back online.
 
 ## Raspberry Pi compatibility
 

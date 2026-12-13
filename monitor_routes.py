@@ -149,7 +149,7 @@ def install_monitors(app, query, execute, admin_path):
         from flask import send_from_directory
         if filename == 'version':
             return jsonify(version=VERSION)
-        if filename not in ('agent.py', 'launcher.py', 'jobs.py', 'setup.html', 'install.sh', 'update.sh',
+        if filename not in ('agent.py', 'launcher.py', 'jobs.py', 'overlay_update.py', 'restore_state.py', 'setup.html', 'install.sh', 'update.sh',
                             'ips-display.plymouth', 'ips-display.script', 'ips-plymouth-1280x720.png',
                             'ips-plymouth-cover.png', 'ips-plymouth-track.png', 'ips-plymouth-fill.png'):
             abort(404)

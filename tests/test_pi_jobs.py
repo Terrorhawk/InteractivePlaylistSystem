@@ -2,25 +2,28 @@ import importlib.util
 from pathlib import Path
 import subprocess
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, Mock
+import types
 
 spec = importlib.util.spec_from_file_location('pi_jobs', Path(__file__).resolve().parents[1]/'raspberry-pi/jobs.py')
 jobs = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(jobs)
 
 class PiJobTests(unittest.TestCase):
-    def test_os_upgrade_reports_running_then_success(self):
+    def test_os_upgrade_stays_running_until_reboot_verification(self):
         reports = []
         commands = []
         def execute(args, **kwargs):
             commands.append(args)
             if 'full-upgrade' in args:
                 self.assertEqual(reports[-1][1], 'running')
-        with patch.object(jobs, 'progress', side_effect=lambda *args: reports.append(args)), patch.object(Path, 'unlink'):
-            jobs.run({'id':'test','type':'os_update'}, execute=execute)
-        self.assertEqual(reports[-1][1], 'succeeded')
-        self.assertIn('--on-active=15s', commands[-1])
-        self.assertEqual(commands[-1][-3:], ['/sbin/shutdown','-r','now'])
+        overlay=types.SimpleNamespace(prepare_plain_reboot=Mock())
+        with patch.dict('sys.modules',{'overlay_update':overlay}), patch.object(jobs, 'progress', side_effect=lambda *args: reports.append(args)), patch.object(Path, 'unlink'):
+            result=jobs.run({'id':'test','type':'os_update'}, execute=execute)
+        self.assertEqual(result,'deferred')
+        self.assertEqual(reports[-1][1], 'running')
+        overlay.prepare_plain_reboot.assert_called_once()
+        self.assertFalse(any('/sbin/shutdown' in args for args in commands))
 
     def test_os_upgrade_failure_does_not_reboot(self):
         reports = []

@@ -42,7 +42,10 @@ class DatabaseOutageTests(unittest.TestCase):
         self.db=self.f.app.extensions['ips_database']
     def payload(self):
         with closing(sqlite3.connect(self.f.config['SQLITE_TEST_PATH'])) as connection:
-            return connection.execute('SELECT payload FROM event_runtime').fetchone()[0]
+            connection.row_factory=sqlite3.Row
+            from runtime_storage import RuntimeStore, dump
+            eid=connection.execute('SELECT id FROM events').fetchone()['id']
+            return dump(RuntimeStore(eid,lambda c,s,a=():c.execute(s,a),connection).load())
 
     def test_outage_html_json_backoff_liveness_and_automatic_recovery(self):
         with patch('database.time.monotonic',return_value=100) as clock, patch.object(self.db,'_open',side_effect=pymysql.OperationalError(2003,'secret-host secret-password')) as opened:
@@ -80,7 +83,7 @@ class DatabaseOutageTests(unittest.TestCase):
 
     def test_lost_query_returns_503_and_retains_runtime(self):
         before=self.payload();original=self.db._open
-        with patch.object(self.db,'_open',side_effect=lambda:FaultConnection(original(),fail_sql='SELECT payload')):
+        with patch.object(self.db,'_open',side_effect=lambda:FaultConnection(original(),fail_sql='FROM runtime_state')):
             response=self.f.client.get('/party/monitor/state')
             self.assertEqual(response.status_code,503)
             self.assertEqual(response.json['code'],'database_unavailable')
@@ -91,9 +94,14 @@ class DatabaseOutageTests(unittest.TestCase):
         for mode in ('write','commit'):
             self.db.healthy();before=self.payload();connections=[]
             def opened():
-                connection=FaultConnection(original(),fail_sql='UPDATE event_runtime' if mode=='write' else None,fail_commit=mode=='commit',fail_cleanup=True)
+                connection=FaultConnection(original(),fail_sql='UPDATE runtime_state' if mode=='write' else None,fail_commit=mode=='commit',fail_cleanup=True)
                 connections.append(connection);return connection
-            with self.subTest(mode=mode),patch.object(self.db,'_open',side_effect=opened):
+            original_view=self.f.app.view_functions['state']
+            def changed(slug,monitor=False):
+                from flask import g
+                g.bridge.ns['visitor_offline']=True
+                return original_view(slug,monitor=monitor)
+            with self.subTest(mode=mode),patch.object(self.db,'_open',side_effect=opened),patch.dict(self.f.app.view_functions,{'state':changed}):
                 response=self.f.client.get('/party/monitor/state')
                 self.assertEqual(response.status_code,503)
                 self.assertEqual(response.json['code'],'database_unavailable')

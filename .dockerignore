@@ -44,3 +44,5 @@ raspberry-pi/**/__pycache__/
 
 !narrowcasting.py
 !narrowcast_routes.py
+
+!runtime_storage.py

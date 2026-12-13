@@ -1,6 +1,14 @@
 # Changes since 0.2.12 Alpha2
 
-This covers the changes after the GitHub release named **Interactive Playlist System 0.2.12 Alpha2**, through **0.2.21-alpha3**. That earlier release uses the tag `v0.2.12-alpha1`.
+This covers the changes after the GitHub release named **Interactive Playlist System 0.2.12 Alpha2**, through **0.2.21-alpha4**. That earlier release uses the tag `v0.2.12-alpha1`.
+
+## 0.2.21-alpha4
+
+- Adds a tmpfs root overlay to the Pi image while keeping device identity, enrollment, Wi-Fi profiles, update state and monitor URL on the writable boot partition. OS and agent updates show an on-screen status notice and use a staged reboot sequence that re-enables and verifies the overlay; master-image preparation clears persistent credentials.
+- Improves offline Raspberry Pi onboarding: uses an open setup hotspot with a six-digit code shown only on the Pi screen, redirects captive HTTP traffic to the portal, hides the port from setup instructions, and refreshes nearby Wi-Fi networks automatically. Removes the captive redirect after a network connection succeeds and logs setup connection outcomes.
+- Migrates event runtime JSON into indexed relational tables while retaining player contracts, tokens and command IDs. Original JSON is kept as a historical migration copy.
+- Writes only changed runtime rows; unchanged status polls skip serialization and durable writes, and read without an event write lock. Optimistic revision checks protect against stale GET side effects.
+- Adds automatic, resumable per-event schema-4 migration, metadata deduplication and case-sensitive identifiers. See [migration/rollback instructions](STORAGE-MIGRATION.md).
 
 ## 0.2.21-alpha3
 

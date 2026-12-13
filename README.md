@@ -76,7 +76,7 @@ In **Countdown and celebration** under Layout settings, choose annual New Year o
 ## Other installation options
 
 - **Existing MariaDB:** Create a dedicated database and user. Copy `.env.external-db.example` to `.env`, set the database connection values, and run `docker compose -f compose.external-db.yaml up -d --build`.
-- **Portainer:** Build the local image with `docker build -t ips-multisite:0.2.21-alpha3 .`. Use `portainer-stack.yaml` for bundled MariaDB or `portainer-external-db.yaml` for an existing database. Set the corresponding environment variables in the stack.
+- **Portainer:** Build the local image with `docker build -t ips-multisite:0.2.21-alpha4 .`. Use `portainer-stack.yaml` for bundled MariaDB or `portainer-external-db.yaml` for an existing database. Set the corresponding environment variables in the stack.
 
 This is an alpha release intended for testing.
 
@@ -84,7 +84,7 @@ This is an alpha release intended for testing.
 
 See [server structure, tests and rollback](REFACTORING.md) for the module boundaries and validation commands. Run `python -m unittest discover -s tests -p "test_*.py"` from this directory after installing `requirements.txt`. Node.js enables the frontend checks; MariaDB integration requires a separately configured disposable test server.
 
-See [CHANGELOG.md](CHANGELOG.md) for changes since the 0.2.12 Alpha2 release and [the current release notes](RELEASE-NOTES-0.2.21-alpha3.md) for update instructions.
+See [CHANGELOG.md](CHANGELOG.md) for changes since the 0.2.12 Alpha2 release and [the current release notes](RELEASE-NOTES-0.2.21-alpha4.md) for update instructions.
 
 ### Offline message formatting
 
@@ -124,3 +124,7 @@ Temporary MariaDB connection/shutdown errors return HTTP 503 with Retry-After: 5
 The web application can start while MariaDB is unavailable and retries schema initialization on a later request. Per-worker connection attempts are limited during an outage; connection/read/write timeouts are 3/5/5 seconds. Cleanup failures on broken connections do not replace the error response. An outage produces a warning and recovery message rather than repeated connection tracebacks. Invalid credentials and SQL/schema errors remain genuine errors.
 
 `/health` is database readiness (503 during a storage outage). `/health/live` is application liveness and does not require the database; use it for an external watchdog that should not restart the container merely because a scheduled database backup is running. The public monitor clock and allowlisted Pi software downloads also remain available without a database connection. Moving MariaDB later still uses the existing IPS_DB_HOST/PORT/NAME/USER/PASSWORD environment settings.
+
+### Database migration (0.2.21-alpha4)
+
+Version 0.2.21-alpha4 uses relational runtime tables with automatic migration from the whole-event JSON payload. See [storage migration and rollback](STORAGE-MIGRATION.md). Do not run old and migrated servers against the same database.

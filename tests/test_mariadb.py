@@ -4,12 +4,14 @@ Set IPS_RUN_MARIADB_TESTS=1 and IPS_MARIADB_TEST_HOST/USER/PASSWORD using a test
 import multiprocessing
 import os
 import secrets
+import json
 import unittest
 from unittest.mock import patch
 import pymysql
 from app import create_app
 import test_app as fixtures
 from test_runtime import Music
+from runtime_storage import RuntimeStore, TABLES
 
 
 def contender(config, environment, number, barrier, output):
@@ -73,8 +75,9 @@ class MariaDBTests(unittest.TestCase):
 
     def test_error_rolls_back_runtime_and_restart_retains_event(self):
         self.client.get('/party/search?q=test')
-        query="SELECT payload FROM event_runtime"
-        before=self.admin.cursor();before.execute(query);saved=before.fetchone()[0]
+        self.admin.select_db(self.name)
+        query="SELECT request_key,video_id,votes FROM runtime_queue ORDER BY request_key"
+        before=self.admin.cursor();before.execute(query);saved=before.fetchall()
         original=self.app.view_functions['add']
         def fail_after_mutation(slug):
             from flask import abort
@@ -83,6 +86,90 @@ class MariaDBTests(unittest.TestCase):
         with patch.dict(self.app.view_functions, {'add':fail_after_mutation}):
             response=self.post(self.client,'/party/add',video='abcdefghijk')
         self.assertEqual(response.status_code,409)
-        after=self.admin.cursor();after.execute(query);self.assertEqual(after.fetchone()[0],saved)
+        after=self.admin.cursor();after.execute(query);self.assertEqual(after.fetchall(),saved)
         restarted=create_app(self.config)
         self.assertEqual(restarted.test_client().get('/party/').status_code,200)
+
+    def runtime_snapshot(self):
+        db=self.app.extensions['ips_database']
+        connection=db.connect()
+        try:
+            eid=db.execute(connection,'SELECT id FROM events').fetchone()['id']
+            return RuntimeStore(eid,db.execute,connection).load()
+        finally:connection.close()
+
+    def test_existing_json_migrates_on_mariadb_and_preserves_playback(self):
+        self.post(self.client,'/party/fallback',playlist='PLtest',action='add')
+        self.client.get('/party/search?q=test')
+        self.post(self.client,'/party/add',video='abcdefghijk')
+        saved=self.runtime_snapshot()
+        saved['namespace']['playlists'].append(dict(id='pltest',name='Case-sensitive playlist',tracks=[dict(id='Abcdefghijk',title='Case-sensitive video',duration=180)]))
+        self.admin.select_db(self.name)
+        cursor=self.admin.cursor()
+        cursor.execute('SELECT id FROM events');eid=cursor.fetchone()[0]
+        for table in TABLES:cursor.execute(f'DROP TABLE {table}')
+        cursor.execute('ALTER DATABASE `'+self.name+'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci')
+        legacy=json.dumps(saved)
+        cursor.execute('INSERT INTO event_runtime VALUES (%s,%s)',(eid,legacy))
+        cursor.execute('UPDATE schema_version SET version=3')
+        self.app=create_app(self.config)
+        self.assertEqual(self.runtime_snapshot(),saved)
+        cursor.execute('SELECT payload FROM event_runtime');self.assertEqual(cursor.fetchone()[0],legacy)
+        self.app=create_app(self.config)
+        self.assertEqual(self.runtime_snapshot(),saved)
+
+    def test_read_only_monitor_does_not_wait_for_event_writer_lock(self):
+        self.assertEqual(self.client.get('/party/state').status_code,200)
+        connection=pymysql.connect(**(self.connection|dict(database=self.name,autocommit=False)))
+        try:
+            cursor=connection.cursor()
+            cursor.execute('SELECT id FROM events FOR UPDATE')
+            # This would hit the request read timeout if polling acquired FOR UPDATE.
+            self.assertEqual(self.client.get('/party/monitor/state').status_code,200)
+        finally:connection.rollback();connection.close()
+
+    def test_stale_monitor_changes_do_not_overwrite_committed_player_state(self):
+        self.client.get('/party/state')
+        original=self.app.view_functions['state']
+        self.admin.select_db(self.name)
+        def stale(slug,monitor=False):
+            from flask import g
+            g.bridge.ns['visitor_offline']=True
+            cursor=self.admin.cursor()
+            cursor.execute('UPDATE runtime_state SET revision=revision+1,fallback_index=17')
+            return original(slug,monitor=monitor)
+        with patch.dict(self.app.view_functions,{'state':stale}):
+            self.assertEqual(self.client.get('/party/monitor/state').status_code,200)
+        ns=self.runtime_snapshot()['namespace']
+        self.assertEqual(ns['fallback_index'],17)
+        self.assertFalse(ns['visitor_offline'])
+
+    def test_poll_reads_one_snapshot_on_read_committed_server(self):
+        self.client.get('/party/search?q=test')
+        self.post(self.client,'/party/add',video='abcdefghijk')
+        db=self.app.extensions['ips_database']
+        opened=db._open
+        self.admin.select_db(self.name)
+        marker={'changed':False}
+        class Cursor:
+            def __init__(inner,raw):inner.raw=raw
+            def __getattr__(inner,name):return getattr(inner.raw,name)
+            def execute(inner,sql,args=()):
+                if 'FROM runtime_queue WHERE' in sql and not marker['changed']:
+                    marker['changed']=True
+                    writer=self.admin.cursor()
+                    writer.execute('UPDATE runtime_queue SET votes=19')
+                    writer.execute('UPDATE runtime_state SET revision=revision+1')
+                return inner.raw.execute(sql,args)
+        def connection():
+            raw=opened()
+            raw.cursor().execute('SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED')
+            original=raw.cursor
+            raw.cursor=lambda *a,**kw:Cursor(original(*a,**kw))
+            return raw
+        with patch.object(db,'_open',connection):
+            response=self.client.get('/party/state')
+        self.assertEqual(response.status_code,200)
+        self.assertTrue(marker['changed'])
+        self.assertEqual(response.json['queue'][0]['votes'],1)
+        self.assertEqual(self.runtime_snapshot()['namespace']['queue'][0]['votes'],19)

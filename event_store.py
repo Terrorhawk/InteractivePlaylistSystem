@@ -3,6 +3,7 @@
 Install after global request hooks. Error responses never persist partially mutated runtime.
 """
 from database import DatabaseUnavailable
+from runtime_storage import RuntimeStore, defaults
 from request_context import database_unavailable_response
 import json
 import secrets
@@ -26,17 +27,22 @@ def install_event_store(app, execute, query):
             abort(404)
         # Discard the initial read snapshot before acquiring a current row lock.
         g.db.rollback()
+        g.runtime_read_poll = request.method == 'GET' and (request.path.endswith(('/state', '/api/modern')))
         if app.config['SQLITE_TEST_PATH']:
-            execute(g.db, 'BEGIN IMMEDIATE')
+            execute(g.db, 'BEGIN' if g.runtime_read_poll else 'BEGIN IMMEDIATE')
+        elif g.runtime_read_poll:
+            # Keep all relational reads in one MVCC snapshot, even on a READ COMMITTED server.
+            execute(g.db, 'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
         sql = 'SELECT * FROM events WHERE site_id=? AND slug=?'
-        event = query(sql + ('' if app.config['SQLITE_TEST_PATH'] else ' FOR UPDATE'), (g.site['id'], slug), one=True)
+        event = query(sql + ('' if app.config['SQLITE_TEST_PATH'] or g.runtime_read_poll else ' FOR UPDATE'), (g.site['id'], slug), one=True)
         if not event:
             abort(404)
         g.event = event
-        stored = query('SELECT payload FROM event_runtime WHERE event_id=?' + ('' if app.config['SQLITE_TEST_PATH'] else ' FOR UPDATE'), (event['id'],), one=True)
-        saved = json.loads(stored['payload']) if stored else {}
-        ns = saved.get('namespace') or dict(queue=[], fallback_tracks=[], fallback_index=0, current_track=None, IS_ONLINE=True,
-                                          visitor_offline=False, stats_data={'plays': []}, votes=[], requests=[], catalogue={}, adjustments={}, playlists=[])
+        store = RuntimeStore(event['id'], execute, g.db)
+        saved = store.load()
+        g.runtime_store = store
+        ns = saved['namespace'] if saved else defaults()
+        saved = saved or {}
         ns['settings'] = json.loads(event['settings'])
         b = EventBridge(ns, ':memory:', saved.get('token') or secrets.token_urlsafe(32), event['id'], clock=app.config.get('CLOCK', time.time))
         for key, value in saved.get('meta', {}).items():
@@ -47,7 +53,6 @@ def install_event_store(app, execute, query):
         sync_fallback(b)
         b.cleanup()
         g.bridge = b
-        g.runtime_exists = bool(stored)
         session.setdefault('visitor', secrets.token_urlsafe(24))
 
     @app.after_request
@@ -58,12 +63,21 @@ def install_event_store(app, execute, query):
                 state = dict(namespace=b.ns, token=b.token,
                              meta={r['key']: json.loads(r['value']) for r in b.db.execute('SELECT * FROM meta')},
                              commands=[list(r) for r in b.db.execute('SELECT * FROM commands')])
-                data = json.dumps(state, ensure_ascii=False)
-                if g.runtime_exists:
-                    execute(g.db, 'UPDATE event_runtime SET payload=? WHERE event_id=?', (data, g.event['id']))
-                else:
-                    execute(g.db, 'INSERT INTO event_runtime VALUES (?,?)', (g.event['id'], data))
-                g.db.commit()
+                store = g.runtime_store
+                changes = store.changes(state)
+                if changes is not None:
+                    if g.runtime_read_poll:
+                        # Upgrade only changed snapshots, never overwrite a concurrent player/vote.
+                        g.db.rollback()
+                        if app.config['SQLITE_TEST_PATH']:
+                            execute(g.db, 'BEGIN IMMEDIATE')
+                        suffix = '' if app.config['SQLITE_TEST_PATH'] else ' FOR UPDATE'
+                        latest = query('SELECT revision FROM events WHERE id=?' + suffix, (g.event['id'],), one=True)
+                        current = query('SELECT revision FROM runtime_state WHERE event_id=?', (g.event['id'],), one=True)
+                        if not latest or latest['revision'] != g.event['revision'] or (current['revision'] if current else 0) != store.revision:
+                            return response  # A newer request owns the state; no replay of stale GET effects.
+                    store.write(changes)
+                    g.db.commit()
             except DatabaseUnavailable:
                 return database_unavailable_response(app,app.jinja_env.globals['ips_language'])
         return response
