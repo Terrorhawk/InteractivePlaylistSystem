@@ -93,17 +93,8 @@ else
   ln -s "$PERSIST_ROOT/state" /var/lib/ips-monitor
 fi
 
-# Keep NetworkManager's normal keyfile path while storing profiles outside the
-# disposable root overlay. The boot mount's file mask keeps them root-only.
-NM_CONNECTIONS=/etc/NetworkManager/system-connections
-if [[ ! -L "$NM_CONNECTIONS" ]]; then
-  install -d -o root -g root -m 0700 "$PERSIST_ROOT/network-connections"
-  if [[ -d "$NM_CONNECTIONS" ]]; then
-    cp -R --no-preserve=all "$NM_CONNECTIONS"/. "$PERSIST_ROOT/network-connections/"
-    rm -rf "$NM_CONNECTIONS"
-  fi
-  ln -s "$PERSIST_ROOT/network-connections" "$NM_CONNECTIONS"
-fi
+# Migrate the old symlink after installing restore_state.py below. NetworkManager
+# requires a real keyfile directory; the boot partition holds a separate copy.
 
 # The working Pi 2 setup uses FKMS with X11/fbdev. Keep all other boot options intact.
 BOOT_CONFIG=/boot/firmware/config.txt
@@ -186,6 +177,7 @@ install -m 0755 "$SCRIPT_DIR/agent.py" "$SCRIPT_DIR/launcher.py" "$SCRIPT_DIR/jo
   "$SCRIPT_DIR/overlay_update.py" "$SCRIPT_DIR/restore_state.py" /opt/ips-monitor/
 install -m 0644 "$SCRIPT_DIR/setup.html" /opt/ips-monitor/setup.html
 install -m 0644 "$SCRIPT_DIR/VERSION" /opt/ips-monitor/VERSION
+/usr/bin/python3 /opt/ips-monitor/restore_state.py migrate
 
 # Use the supplied artwork as a Plymouth background. The script theme maps its
 # progress sprite to Plymouth's real boot-progress callback from systemd.

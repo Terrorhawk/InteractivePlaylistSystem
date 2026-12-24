@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 import urllib.request, urllib.error
+import restore_state
 
 ROOT=Path('/var/lib/ips-monitor')
 STATE=ROOT/'state.json'; SERVER=''; ID=''
@@ -94,10 +95,10 @@ def sync_wifi_profiles(config, state):
  profiles=config.get('wifi_profiles')
  if not revision or not isinstance(profiles,list):return
  revisions=dict(state.get('wifi_profile_revisions',{}))
- if state.get('wifi_profiles_revision')==revision and all(revisions.get(str(p.get('id')))==str(p.get('revision')) for p in profiles):return
  try:
   existing=set(command(['nmcli','-t','--escape','no','-g','NAME','connection','show']).splitlines())
   active=set(command(['nmcli','-t','--escape','no','-g','NAME','connection','show','--active']).splitlines())
+  if state.get('wifi_profiles_revision')==revision and all(revisions.get(str(p.get('id')))==str(p.get('revision')) and 'ips-wifi-'+str(p.get('id')) in existing for p in profiles):return
   wanted=set(); pending=False
   for profile in profiles:
    profile_id=str(profile.get('id',''))
@@ -288,6 +289,8 @@ def poll():
      save(state)
     config=http_json(SERVER+'/api/monitor/v1/'+ID+'/config',state)
     sync_wifi_profiles(config,state)
+    try:restore_state.snapshot_profiles()
+    except Exception as error:logging.warning('Could not persist NetworkManager profiles: %s',type(error).__name__)
     result=http_json(SERVER+'/api/monitor/v1/'+ID+'/heartbeat',state,'POST',metadata())
     report_progress(state)
     if result.get('command'):
@@ -334,6 +337,7 @@ class Handler(BaseHTTPRequestHandler):
    if active and active!='--':subprocess.run(['nmcli','connection','modify',active,'connection.autoconnect','yes'],check=False,capture_output=True,timeout=10)
    subprocess.run(['nmcli','connection','delete','Hotspot'],check=False,capture_output=True)
    subprocess.run(['nmcli','connection','delete','IPS-Setup-'+ID[-4:]],check=False,capture_output=True)
+   restore_state.snapshot_profiles()
    disable_portal_redirect()
    SETUP_CODE=f'{secrets.randbelow(1_000_000):06d}'
    logging.info('Wi-Fi connection to %s succeeded; setup hotspot profile removed',ssid)
