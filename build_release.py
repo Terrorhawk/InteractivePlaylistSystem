@@ -29,7 +29,7 @@ FILES = [
     'compose.yaml', 'compose.external-db.yaml',
     'compose.registry.yaml', 'compose.registry.external-db.yaml', 'DOCKER.md', 'STORAGE-MIGRATION.md',
     'portainer-stack.yaml', 'portainer-external-db.yaml',
-    'CHANGELOG.md', 'RELEASE-NOTES-0.2.21-alpha4.md', 'README.md', 'REFACTORING.md', 'VALIDATIE.md', 'NOTICE.md', 'build_release.py',
+    'CHANGELOG.md', 'RELEASE-NOTES-0.2.21-alpha4.md', 'RELEASE-NOTES-0.2.21-alpha5.md', 'README.md', 'REFACTORING.md', 'VALIDATIE.md', 'NOTICE.md', 'build_release.py',
     'tests/test_runtime_storage.py', 'tests/test_database_outage.py', 'tests/test_app.py', 'tests/test_runtime.py', 'tests/test_pi_jobs.py', 'tests/test_pi_overlay.py',
     'tests/test_narrowcasting.py', 'tests/test_offline_format.py', 'tests/test_recovery.py', 'tests/test_pi_agent.py', 'tests/test_distribution.py',
     'tests/test_fireworks.py', 'tests/test_frontend.py', 'tests/test_mariadb.py',

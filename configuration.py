@@ -46,5 +46,8 @@ def configure(app, config=None):
     if not re.fullmatch(r'/[a-zA-Z0-9_-]+', admin_path) or admin_path[1:] in RESERVED:
         raise ValueError('Gebruik één uniek beheerpad, bijvoorbeeld /manage')
     app.config['SESSION_COOKIE_SECURE'] = admin.scheme == 'https'
+    # TLS may terminate at the reverse proxy. Preserve the original Host.
+    from werkzeug.middleware.proxy_fix import ProxyFix
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=0, x_proto=1, x_host=0, x_port=0, x_prefix=0)
     admin_host = admin.netloc.lower()
     return language, admin_path, admin_host

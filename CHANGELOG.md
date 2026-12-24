@@ -2,6 +2,11 @@
 
 This covers the changes after the GitHub release named **Interactive Playlist System 0.2.12 Alpha2**, through **0.2.21-alpha4**. That earlier release uses the tag `v0.2.12-alpha1`.
 
+## 0.2.21-alpha5
+
+- Fix Pi state migration to FAT without preserving ownership.
+- Synchronize Wi-Fi profiles over HTTPS independently of the admin URL. Preserve each event domain for monitor links.
+
 ## 0.2.21-alpha4
 
 - Adds a tmpfs root overlay to the Pi image while keeping device identity, enrollment, Wi-Fi profiles, update state and monitor URL on the writable boot partition. OS and agent updates show an on-screen status notice and use a staged reboot sequence that re-enables and verifies the overlay; master-image preparation clears persistent credentials.

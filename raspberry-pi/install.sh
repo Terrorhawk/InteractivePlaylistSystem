@@ -81,12 +81,12 @@ install -d -o root -g root -m 0700 "$PERSIST_ROOT/state" "$PERSIST_ROOT/network-
 if [[ -L /var/lib/ips-monitor ]]; then
   current_state="$(readlink -f /var/lib/ips-monitor)"
   if [[ "$current_state" != "$PERSIST_ROOT/state" ]]; then
-    cp -a /var/lib/ips-monitor/. "$PERSIST_ROOT/state/" 2>/dev/null || true
+    cp -R --no-preserve=all /var/lib/ips-monitor/. "$PERSIST_ROOT/state/"
     rm /var/lib/ips-monitor
     ln -s "$PERSIST_ROOT/state" /var/lib/ips-monitor
   fi
 elif [[ -d /var/lib/ips-monitor ]]; then
-  cp -a /var/lib/ips-monitor/. "$PERSIST_ROOT/state/"
+  cp -R --no-preserve=all /var/lib/ips-monitor/. "$PERSIST_ROOT/state/"
   rm -rf /var/lib/ips-monitor
   ln -s "$PERSIST_ROOT/state" /var/lib/ips-monitor
 else
@@ -99,7 +99,7 @@ NM_CONNECTIONS=/etc/NetworkManager/system-connections
 if [[ ! -L "$NM_CONNECTIONS" ]]; then
   install -d -o root -g root -m 0700 "$PERSIST_ROOT/network-connections"
   if [[ -d "$NM_CONNECTIONS" ]]; then
-    cp -a "$NM_CONNECTIONS"/. "$PERSIST_ROOT/network-connections/" 2>/dev/null || true
+    cp -R --no-preserve=all "$NM_CONNECTIONS"/. "$PERSIST_ROOT/network-connections/"
     rm -rf "$NM_CONNECTIONS"
   fi
   ln -s "$PERSIST_ROOT/network-connections" "$NM_CONNECTIONS"

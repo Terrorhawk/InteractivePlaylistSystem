@@ -16,7 +16,7 @@ services:
       timeout: 5s
       retries: 12
   web:
-    image: ghcr.io/terrorhawk/interactiveplaylistsystem:${IPS_IMAGE_TAG:-0.2.21-alpha4}
+    image: ghcr.io/terrorhawk/interactiveplaylistsystem:${IPS_IMAGE_TAG:-0.2.21-alpha5}
     restart: unless-stopped
     depends_on:
       db:

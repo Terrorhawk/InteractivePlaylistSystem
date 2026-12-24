@@ -131,8 +131,8 @@ def install_monitors(app, query, execute, admin_path):
             host = domain['domain'] if domain else ''
         else:
             slug, host = '', ''
-        event_config = {'url': ('https://' if app.config['SESSION_COOKIE_SECURE'] else 'http://') + host + '/' + slug + '/monitor'} if host else None
-        if not app.config['SESSION_COOKIE_SECURE'] and not app.config.get('TESTING'):
+        event_config = {'url': request.scheme + '://' + host + '/' + slug + '/monitor'} if host else None
+        if not request.is_secure and not app.config.get('TESTING'):
             return jsonify(event=event_config, wifi_profile_security='https_required')
         profiles, revision = wifi_profiles()
         return jsonify(event=event_config, wifi_profiles=profiles, wifi_profiles_revision=revision)
