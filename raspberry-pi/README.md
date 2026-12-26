@@ -39,3 +39,34 @@ A remote monitor software update downloads the agent, setup page, installer, and
 Plymouth starts after the firmware and early kernel/initramfs stages, so a short blank/firmware interval can still appear before the artwork. The bar uses progress updates supplied by systemd through Plymouth; it can pause or jump because it reflects boot activity rather than elapsed time. The installer rebuilds the initramfs after installing the theme.
 
 Commands with an ID run in a separate systemd worker (`jobs.py`). The worker persists and reports progress independently of the agent, so OS/software upgrades keep reporting while the agent reconnects. Command IDs prevent repeat execution. Old agents can perform the first software update using the installer bootstrap; detailed progress becomes available after this upgrade.
+
+### Registration tool
+
+After installing a release containing `register.py`, use
+`sudo python3 /opt/ips-monitor/register.py status` to check the local enrollment.
+Use `sudo python3 /opt/ips-monitor/register.py move https://new-host.example`
+to enroll at another HTTPS server. The old registration is retained by default.
+Add `--remove-old` to remove it after the new connection is verified. This creates
+a new device ID to avoid deleting the new registration when hosts share a backend.
+The new server requires an event assignment in Global Admin.
+
+For a lost local enrollment on the same host, use `move https://current-host.example --new-id`.
+Without the old secret the server cannot authenticate deletion of the old record.
+Inspect and remove that record in Global Admin after checking its identity.
+If a local change is interrupted, run `sudo python3 /opt/ips-monitor/register.py resume`.
+The root-protected recovery journal contains enrollment secrets until completion.
+
+### SSH help
+
+Interactive SSH logins display the IPS command reference. Run `ips-help`
+at any time to show it again. The reference is installed by `install.sh` and
+does not display passwords or enrollment secrets. Noninteractive SSH and kiosk
+sessions do not print the reference.
+
+### Persistent state and power loss
+
+The RAM overlay protects the root filesystem. Device enrollment and the last
+monitor URL live on the writable FAT boot partition. Changed state is flushed
+before and after replacement, with a second copy for recovery. The agent
+rebuilds the launcher URL from saved state and keeps browser polling timestamps
+in memory. A sudden outage can still damage the boot filesystem or SD card.

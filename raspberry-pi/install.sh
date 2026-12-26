@@ -11,7 +11,7 @@ fi
 
 # A standalone copy downloaded with curl has no sibling files. Fetch the
 # installer payload from the same server release before changing the system.
-for payload in agent.py launcher.py jobs.py setup.html overlay_update.py restore_state.py ips-display.plymouth ips-display.script \
+for payload in agent.py launcher.py jobs.py setup.html overlay_update.py restore_state.py register.py ips-help ips-display.plymouth ips-display.script \
   ips-plymouth-1280x720.png ips-plymouth-cover.png ips-plymouth-track.png ips-plymouth-fill.png; do
   if [[ ! -s "$SCRIPT_DIR/$payload" ]]; then
     curl -fsSL "$SERVER_URL/api/monitor/v1/software/$payload" -o "$SCRIPT_DIR/$payload"
@@ -174,9 +174,26 @@ with open(sys.argv[2], 'wb') as output:
 PYJOB
 fi
 install -m 0755 "$SCRIPT_DIR/agent.py" "$SCRIPT_DIR/launcher.py" "$SCRIPT_DIR/jobs.py" \
-  "$SCRIPT_DIR/overlay_update.py" "$SCRIPT_DIR/restore_state.py" /opt/ips-monitor/
+  "$SCRIPT_DIR/overlay_update.py" "$SCRIPT_DIR/restore_state.py" "$SCRIPT_DIR/register.py" /opt/ips-monitor/
 install -m 0644 "$SCRIPT_DIR/setup.html" /opt/ips-monitor/setup.html
 install -m 0644 "$SCRIPT_DIR/VERSION" /opt/ips-monitor/VERSION
+install -m 0755 "$SCRIPT_DIR/ips-help" /usr/local/bin/ips-help
+install -d -m 0755 /usr/local/share/ips-monitor
+install -m 0644 "$SCRIPT_DIR/VERSION" /usr/local/share/ips-monitor/VERSION
+cat >/usr/local/bin/ips-register <<'EOF'
+#!/bin/sh
+exec sudo /usr/bin/python3 /opt/ips-monitor/register.py "$@"
+EOF
+chmod 0755 /usr/local/bin/ips-register
+cat >/etc/profile.d/ips-help.sh <<'EOF'
+# Show help only for interactive SSH sessions.
+case $- in
+  *i*) if [ -n "${SSH_TTY:-}" ] && [ -t 1 ] && command -v ips-help >/dev/null 2>&1; then
+         ips-help
+       fi ;;
+esac
+EOF
+chmod 0644 /etc/profile.d/ips-help.sh
 /usr/bin/python3 /opt/ips-monitor/restore_state.py migrate
 
 # Use the supplied artwork as a Plymouth background. The script theme maps its
@@ -201,6 +218,7 @@ cat >/etc/ips-monitor/config <<EOF
 SERVER_URL=$SERVER_URL
 EOF
 chmod 0600 /etc/ips-monitor/config
+printf '%s\n' "$SERVER_URL" >"$PERSIST_ROOT/server-url"
 
 cat >/usr/local/bin/ips-chromium <<'EOF'
 #!/bin/sh

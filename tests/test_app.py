@@ -73,6 +73,19 @@ class ManagementTests(unittest.TestCase):
         self.assertEqual(tile.status_code, 200)
         self.assertIn(b'Venue display', tile.data)
 
+    def test_enrollment_retry_requires_same_secret(self):
+        import secrets
+        device = 'e'*32
+        secret = secrets.token_urlsafe(32)
+        payload = dict(id=device, enrollment_secret=secret)
+        first = self.client.post('/api/monitor/v1/enroll', json=payload)
+        self.assertEqual(first.status_code, 201)
+        retry = self.client.post('/api/monitor/v1/enroll', json=payload)
+        self.assertEqual(retry.status_code, 200)
+        self.assertEqual(retry.json['secret'], secret)
+        self.assertEqual(self.client.post('/api/monitor/v1/enroll', json=dict(id=device, enrollment_secret=secrets.token_urlsafe(32))).status_code, 409)
+        self.assertEqual(self.client.post('/api/monitor/v1/enroll', json=dict(id=device)).status_code, 409)
+
     def test_monitor_software_bundle(self):
         from release_info import VERSION
         self.assertEqual(self.client.get('/api/monitor/v1/software/version').json['version'], VERSION)

@@ -1,6 +1,12 @@
 # Changes since 0.2.12 Alpha2
 
-This covers the changes after the GitHub release named **Interactive Playlist System 0.2.12 Alpha2**, through **0.2.21-alpha6**. That earlier release uses the tag `v0.2.12-alpha1`.
+This covers the changes after the GitHub release named **Interactive Playlist System 0.2.12 Alpha2**, through **0.2.21-alpha7**. That earlier release uses the tag `v0.2.12-alpha1`.
+
+## 0.2.21-alpha7
+
+- Reduce boot-partition writes. Flush changed state and keep a recovery copy; restore an empty state from the copy.
+- Persist an enrollment secret before registration so a lost response can be retried safely. Generate independent device IDs for new installations.
+- Add SSH help and a registration tool for moving hosts and controlled recovery.
 
 ## 0.2.21-alpha6
 

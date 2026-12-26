@@ -19,11 +19,9 @@ logging.basicConfig(level=logging.INFO,format='%(asctime)s %(levelname)s %(messa
 def machine_id():
  value=DEVICE_ID.read_text().strip() if DEVICE_ID.exists() else ''
  if not re.fullmatch(r'[0-9a-f]{32}',value):
-  p=Path('/etc/machine-id')
-  previous=p.read_text().strip() if p.exists() else ''
-  value=previous if re.fullmatch(r'[0-9a-f]{32}',previous) else secrets.token_hex(16)
-  DEVICE_ID.parent.mkdir(parents=True,exist_ok=True)
-  temporary=DEVICE_ID.with_suffix('.tmp'); temporary.write_text(value+'\n'); temporary.replace(DEVICE_ID)
+  previous=restore_state.read_monitor_state(STATE).get('id','')
+  value=previous if isinstance(previous,str) and re.fullmatch(r'[a-f0-9]{32,64}',previous) else secrets.token_hex(16)
+  restore_state.durable_write(DEVICE_ID,value+'\n')
  return value
 
 def persist_ips_password_hash():
@@ -46,10 +44,35 @@ def ensure_user():
   ROOT.joinpath('ssh-password').write_text(password); ROOT.joinpath('ssh-password').chmod(0o600)
  subprocess.run(['usermod','-aG','sudo','ips'],check=False)
 def load():
- try:return json.loads(STATE.read_text())
- except Exception:return {}
+ return restore_state.read_monitor_state(STATE)
 def save(v):
- tmp=STATE.with_suffix('.tmp'); tmp.write_text(json.dumps(v)); tmp.chmod(0o600); tmp.replace(STATE)
+ restore_state.save_monitor_state(STATE,v)
+def enroll():
+ # Persist the client-generated secret before contacting the server. A retry
+ # after a lost response can authenticate against the same registration.
+ pending=ROOT/'enrollment-pending.json'
+ pw=ROOT/'ssh-password'
+ initial_password=pw.read_text().strip() if pw.exists() else ''
+ payload={'id':ID,'name':subprocess.getoutput('hostname')+' monitor','initial_password':initial_password}
+ if SERVER.startswith('https://'):
+  try:record=json.loads(pending.read_text())
+  except (OSError,ValueError):record={}
+  if not record:
+   record={'id':ID,'server':SERVER,'secret':secrets.token_urlsafe(32)}
+   restore_state.durable_write(pending,json.dumps(record))
+  if record.get('id')!=ID or record.get('server')!=SERVER or not record.get('secret'):
+   raise ValueError('Pending enrollment belongs to another device or server')
+  payload['enrollment_secret']=record['secret']
+ result=http_json(SERVER+'/api/monitor/v1/enroll',{},'POST',payload)
+ if result.get('id')!=ID or not result.get('secret'):
+  raise ValueError('Invalid enrollment response')
+ save(result)
+ if pending.exists():
+  pending.unlink()
+  if hasattr(os,'sync'):os.sync()
+ if pw.exists():pw.unlink()
+ return result
+
 def connected():
  try:return subprocess.run(['ip','route','get','1.1.1.1'],capture_output=True,text=True,timeout=3).returncode==0
  except Exception:return False
@@ -272,7 +295,13 @@ def navigate_browser(url):
  except Exception:return False
 def poll():
  startup_deadline=time.monotonic()+NETWORK_STARTUP_GRACE
+ last_browser_check=0; last_browser_url=''
  state=load()
+ if state.get('url'):
+  url_file=ROOT/'current-url'
+  try:existing_url=url_file.read_text().strip()
+  except OSError:existing_url=''
+  if existing_url!=state['url']:restore_state.durable_write(url_file,state['url']+'\n')
  if state.pop('wifi_setup',None) is not None:save(state)
  while True:
   state=load()
@@ -281,12 +310,7 @@ def poll():
    if state.pop('wifi_setup',None) is not None:save(state)
    try:
     if not state.get('secret'):
-     pw=ROOT/'ssh-password'
-     initial_password=pw.read_text().strip() if pw.exists() else ''
-     state=http_json(SERVER+'/api/monitor/v1/enroll',state,'POST',{'id':ID,'name':subprocess.getoutput('hostname')+' monitor','initial_password':initial_password})
-     if pw.exists():
-      pw.unlink()
-     save(state)
+     state=enroll()
     config=http_json(SERVER+'/api/monitor/v1/'+ID+'/config',state)
     sync_wifi_profiles(config,state)
     try:restore_state.snapshot_profiles()
@@ -298,13 +322,18 @@ def poll():
     new_url=(config.get('event') or {}).get('url')
     if new_url and new_url != state.get('url'):
      state['url']=new_url; save(state)
-    if new_url:Path('/var/lib/ips-monitor/current-url').write_text(new_url+'\n')
-    if new_url and (new_url != state.get('browser_url') or time.time()-state.get('browser_checked',0)>=60):
-     state['browser_url']=new_url
-     state['browser_checked']=time.time()
-     save(state)
+    if new_url:
+     url_file=ROOT/'current-url'
+     try:old_url=url_file.read_text().strip()
+     except OSError:old_url=''
+     if old_url!=new_url:restore_state.durable_write(url_file,new_url+'\n')
+    if new_url and (new_url!=last_browser_url or time.time()-last_browser_check>=60):
+     last_browser_url=new_url; last_browser_check=time.time()
      navigate_browser(new_url)
-   except Exception: pass
+   except urllib.error.HTTPError as error:
+    logging.warning('IPS server request failed (HTTP %s); retrying.',error.code)
+   except Exception as error:
+    logging.warning('IPS synchronization failed (%s); retrying.',type(error).__name__)
   elif time.monotonic()>=startup_deadline and not external_network_active():
    ap_active=any(row.split(':',1)[0].startswith(('Hotspot','IPS-Setup-')) for row in command(['nmcli','-t','--escape','no','-f','NAME,DEVICE','connection','show','--active']).splitlines())
    if not ap_active:

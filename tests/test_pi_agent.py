@@ -31,3 +31,19 @@ class AgentIdentityTests(unittest.TestCase):
                 agent.ensure_user();agent.ensure_user()
                 self.assertEqual(sum(call.args[0][0]=='chpasswd' for call in command.call_args_list),1)
                 self.assertTrue((root/'ssh-password').read_text())
+
+    def test_enrollment_retry_reuses_persisted_secret(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            with patch.object(agent,'ROOT',root),patch.object(agent,'STATE',root/'state.json'),patch.object(agent,'ID','a'*32),patch.object(agent,'SERVER','https://example.org'),patch.object(agent.os,'sync',create=True):
+                with patch.object(agent,'http_json',side_effect=OSError('lost response')):
+                    with self.assertRaises(OSError):
+                        agent.enroll()
+                pending=json.loads((root/'enrollment-pending.json').read_text())
+                def respond(url, state, method, payload):
+                    self.assertEqual(payload['enrollment_secret'],pending['secret'])
+                    return dict(id=agent.ID,secret=pending['secret'])
+                with patch.object(agent,'http_json',side_effect=respond):
+                    agent.enroll()
+                self.assertFalse((root/'enrollment-pending.json').exists())
+                self.assertEqual(json.loads((root/'state.json').read_text())['secret'],pending['secret'])

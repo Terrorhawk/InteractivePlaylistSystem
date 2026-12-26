@@ -1,0 +1,43 @@
+#!/bin/sh
+# Interactive IPS command reference. Safe to run without sudo.
+version=$(cat /usr/local/share/ips-monitor/VERSION 2>/dev/null || printf 'onbekend')
+printf '\nIPS Monitor  |  %s  |  %s\n\n' "$(hostname)" "$version"
+cat <<'HELP'
+Status en logging
+  ips-help
+  systemctl status ips-monitor-agent --no-pager
+  sudo journalctl -u ips-monitor-agent -n 50 --no-pager
+  sudo journalctl -u ips-monitor-agent -f
+
+Netwerk en wifi
+  nmcli device status
+  nmcli -f NAME,TYPE,AUTOCONNECT connection show
+  ip -br address
+  sudo nmtui
+
+Koppeling en updates
+  sudo journalctl -u ips-overlay-update --no-pager
+  cat /usr/local/share/ips-monitor/VERSION
+
+Tijd en opstarten
+  timedatectl status
+  systemd-analyze time
+  systemd-analyze blame | head -20
+  findmnt -n -o FSTYPE /
+
+Beheer
+  sudo systemctl restart ips-monitor-agent
+  sudo reboot
+  sudo shutdown -h now
+
+HELP
+cat <<'HELP'
+Opnieuw koppelen
+  sudo python3 /opt/ips-monitor/register.py status
+  sudo python3 /opt/ips-monitor/register.py --help
+  sudo python3 /opt/ips-monitor/register.py move --help
+HELP
+if [ ! -x /usr/local/bin/ips-register ]; then
+  printf '%s\n' '  Registratietool beschikbaar na installatie van de volgende alpha.'
+fi
+printf '\n'

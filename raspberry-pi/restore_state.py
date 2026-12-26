@@ -14,6 +14,86 @@ LEGACY = STATE/'network-connections'
 SAVED = STATE/'nm-profiles-v2'
 
 
+def durable_write(path, data):
+    """Replace a file only after flushing its contents and persist the rename."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(prefix='.' + path.name + '-', dir=path.parent)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(name, 0o600)
+        os.replace(name, path)
+        try:
+            directory = os.open(path.parent, os.O_RDONLY | getattr(os, 'O_DIRECTORY', 0))
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+        except OSError:
+            pass
+        # The boot partition is FAT and has no journal. Flush its metadata too.
+        if hasattr(os, 'sync'):
+            os.sync()
+    finally:
+        if os.path.exists(name):
+            os.unlink(name)
+
+
+def read_monitor_state(path):
+    import json
+    def read(candidate):
+        try:
+            value = json.loads(candidate.read_text(encoding='utf-8'))
+            return value if isinstance(value, dict) else {}
+        except (OSError, ValueError):
+            return {}
+    primary = read(path)
+    backup = read(path.with_name(path.name + '.previous'))
+    if primary.get('secret'):
+        return primary
+    if backup.get('secret'):
+        return backup
+    return primary
+
+
+def save_monitor_state(path, value):
+    import json
+    data = json.dumps(value, sort_keys=True)
+    previous = read_monitor_state(path)
+    if previous == value and path.exists():
+        # A damaged primary may have been recovered from the backup.
+        try:
+            if json.loads(path.read_text(encoding='utf-8')) == value:
+                return
+        except (OSError, ValueError):
+            pass
+    backup = path.with_name(path.name + '.previous')
+    if previous.get('secret'):
+        durable_write(backup, json.dumps(previous, sort_keys=True))
+    durable_write(path, data)
+    if value.get('secret') and not read_monitor_state(backup).get('secret'):
+        durable_write(backup, data)
+
+
+def restore_monitor_state():
+    path = STATE/'state'/'state.json'
+    value = read_monitor_state(path)
+    if value.get('secret'):
+        import json
+        try:
+            import json as json_module
+            primary = json_module.loads(path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            primary = {}
+        if primary != value:
+            durable_write(path, json.dumps(value, sort_keys=True))
+        backup = path.with_name(path.name + '.previous')
+        if not read_monitor_state(backup).get('secret'):
+            durable_write(backup, json.dumps(value, sort_keys=True))
+
+
 def profiles(directory):
     if not directory.is_dir():
         return []
@@ -85,6 +165,23 @@ def restore_profiles():
             path.unlink()
 
 
+def restore_server_url():
+    path = STATE/'server-url'
+    if not path.is_file():
+        return
+    from urllib.parse import urlsplit
+    url = path.read_text().strip()
+    parsed = urlsplit(url)
+    if parsed.scheme not in ('http', 'https') or not parsed.hostname or any(c.isspace() for c in url):
+        raise ValueError('Invalid persistent server URL')
+    config = Path('/etc/ips-monitor/config')
+    config.parent.mkdir(parents=True, exist_ok=True)
+    temporary = config.with_name('config.tmp')
+    temporary.write_text('SERVER_URL=' + url + '\n')
+    temporary.chmod(0o600)
+    temporary.replace(config)
+
+
 def restore_hostname():
     path = STATE/'hostname'
     if path.is_file():
@@ -104,9 +201,12 @@ def restore_ips_password():
 if __name__ == '__main__':
     if len(sys.argv) > 1 and sys.argv[1] == 'migrate':
         migrate_profiles()
+        restore_monitor_state()
     elif len(sys.argv) > 1 and sys.argv[1] == 'snapshot':
         snapshot_profiles()
     else:
         restore_profiles()
+        restore_monitor_state()
+        restore_server_url()
         restore_hostname()
         restore_ips_password()

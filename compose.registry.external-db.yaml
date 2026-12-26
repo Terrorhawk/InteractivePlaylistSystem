@@ -1,6 +1,6 @@
 services:
   web:
-    image: ghcr.io/terrorhawk/interactiveplaylistsystem:${IPS_IMAGE_TAG:-0.2.21-alpha6}
+    image: ghcr.io/terrorhawk/interactiveplaylistsystem:${IPS_IMAGE_TAG:-0.2.21-alpha7}
     restart: unless-stopped
     ports:
       - "${IPS_HTTP_PORT:-8044}:8000"

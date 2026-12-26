@@ -55,11 +55,18 @@ def install_monitors(app, query, execute, admin_path):
         initial_password = data.get('initial_password', '')[:120]
         if not re.fullmatch(r'[a-f0-9]{32,64}', device_id) or not name:
             abort(400, 'Ongeldig apparaat-ID of naam.')
+        supplied = data.get('enrollment_secret', '')
+        if supplied and (not isinstance(supplied, str) or not re.fullmatch(r'[A-Za-z0-9_-]{43,128}', supplied)):
+            abort(400, 'Ongeldig registratiegeheim.')
+        if supplied and not request.is_secure and not app.config.get('TESTING'):
+            abort(403, 'HTTPS vereist voor herhaalbare registratie.')
         device = query('SELECT * FROM monitor_devices WHERE id=?', (device_id,), one=True)
         if device:
-            # Enrollment returns a new credential only for a not-yet-enrolled ID.
+            # A retry can recover a response lost after the original insert.
+            if supplied and check_password_hash(device['secret_hash'], supplied):
+                return jsonify(id=device_id, secret=supplied, command=None), 200
             abort(409, 'Dit apparaat is al gekoppeld.')
-        secret = secrets.token_urlsafe(32)
+        secret = supplied or secrets.token_urlsafe(32)
         execute(g.db, 'INSERT INTO monitor_devices(id,secret_hash,name,event_id,last_seen,metadata,pending_command,ssh_password) VALUES (?,?,?,NULL,NULL,?,?,?)',
                 (device_id, generate_password_hash(secret), name, json.dumps({}), None, initial_password or None))
         g.db.commit()
@@ -149,7 +156,7 @@ def install_monitors(app, query, execute, admin_path):
         from flask import send_from_directory
         if filename == 'version':
             return jsonify(version=VERSION)
-        if filename not in ('agent.py', 'launcher.py', 'jobs.py', 'overlay_update.py', 'restore_state.py', 'setup.html', 'install.sh', 'update.sh',
+        if filename not in ('agent.py', 'launcher.py', 'jobs.py', 'overlay_update.py', 'restore_state.py', 'register.py', 'ips-help', 'setup.html', 'install.sh', 'update.sh',
                             'ips-display.plymouth', 'ips-display.script', 'ips-plymouth-1280x720.png',
                             'ips-plymouth-cover.png', 'ips-plymouth-track.png', 'ips-plymouth-fill.png'):
             abort(404)
