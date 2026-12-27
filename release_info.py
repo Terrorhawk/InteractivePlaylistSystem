@@ -5,6 +5,7 @@ from threading import Lock
 from time import monotonic
 from urllib.request import Request, urlopen
 
+# Alpha 7 display-mode refresh: publish the updated container from this commit.
 VERSION = '0.2.21-alpha7'
 REPOSITORY = 'Terrorhawk/InteractivePlaylistSystem'
 RELEASES_URL = f'https://github.com/{REPOSITORY}/releases'

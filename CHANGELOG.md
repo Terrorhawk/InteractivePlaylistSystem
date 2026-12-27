@@ -7,6 +7,7 @@ This covers the changes after the GitHub release named **Interactive Playlist Sy
 - Reduce boot-partition writes. Flush changed state and keep a recovery copy; restore an empty state from the copy.
 - Persist an enrollment secret before registration so a lost response can be retried safely. Generate independent device IDs for new installations.
 - Add SSH help and a registration tool for moving hosts and controlled recovery.
+- Apply 720p60 in Openbox when supported, with a persistent display-mode override. Keep FKMS and CPU settings unchanged.
 
 ## 0.2.21-alpha6
 
@@ -73,8 +74,8 @@ This covers the changes after the GitHub release named **Interactive Playlist Sy
 ## 0.2.20-alpha2
 
 - Waveforms now use both Monitor glow and Secondary waveform color in every mode, including rightward movement. Color-only mode fades between the two-tone gradient and its reversed colors.
-- Added separate per-event controls for rightward movement speed (10â€“300 seconds per loop) and color changes (4â€“120 seconds per cycle). Higher values mean slower animation; open monitors receive changes automatically.
-- Moved the existing custom offline message to Layout settings â†’ Monitor and added a custom liveshow message. Leaving either field empty restores its translated default. The existing offline message remains shared with the visitor page.
+- Added separate per-event controls for rightward movement speed (10Ã¢â‚¬â€œ300 seconds per loop) and color changes (4Ã¢â‚¬â€œ120 seconds per cycle). Higher values mean slower animation; open monitors receive changes automatically.
+- Moved the existing custom offline message to Layout settings Ã¢â€ â€™ Monitor and added a custom liveshow message. Leaving either field empty restores its translated default. The existing offline message remains shared with the visitor page.
 - Retained the current Pi agent and complete installer payload.
 
 ## 0.2.20-alpha1
@@ -84,7 +85,7 @@ This covers the changes after the GitHub release named **Interactive Playlist Sy
 - Fixed the monitor briefly showing an idle message during crossfades. The last confirmed title and artwork remain visible during a short recognized transition. Real pause/stop states and prolonged failures are still shown.
 - Included the latest Raspberry Pi agent and installer: a network startup grace period avoids starting the setup hotspot while a saved connection is still connecting; boot/service optimizations reduce unnecessary appliance work.
 
-## 0.2.19 alpha1â€“alpha4
+## 0.2.19 alpha1Ã¢â‚¬â€œalpha4
 
 - Added artist names on the monitor, including fallback metadata recovery. Paused/stopped playback clears artwork and track information and shows the appropriate idle status.
 - Made the second celebration text line editable, with optional automatic year substitution.
@@ -95,14 +96,14 @@ This covers the changes after the GitHub release named **Interactive Playlist Sy
 - Refactored the server into configuration, storage, authorization, playback and route modules; consolidated shared styling/scripts and translations. Existing routes, database schema and player contracts were retained.
 - Fixed Pi SSH-password regeneration after enrollment and made the legacy updater use the complete installer.
 
-## 0.2.18 alpha1â€“alpha2
+## 0.2.18 alpha1Ã¢â‚¬â€œalpha2
 
 - Added custom countdown start/target dates and celebration greetings for birthdays and other occasions.
 - Added automatic Screens refresh with selectable intervals and queued/sent/running/succeeded/failed action status.
 - Added durable Pi background jobs and progress reporting for OS/software updates, including agent restarts. OS upgrades reboot only after success.
 - Added the per-event monitor background animation option and countdown/form refinements.
 
-## 0.2.17 alpha1â€“alpha2
+## 0.2.17 alpha1Ã¢â‚¬â€œalpha2
 
 - Added full-screen monitor wave backgrounds, followed by lighter static/animated behavior for slower displays.
 - Reduced fireworks load, retaining alternating single/double bursts.

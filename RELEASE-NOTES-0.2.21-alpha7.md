@@ -8,3 +8,10 @@
 - Add interactive SSH help and the registration tool for controlled host moves.
 
 Update the server first, then update Pi software from Global Admin. Existing lost enrollments still require recovery. FAT and SD cards can still fail during a power loss.
+
+## HDMI test preparation
+
+Openbox defaults to 720p60 when supported. The existing FKMS driver and CPU
+clock remain unchanged. Set the persistent `ips-monitor/display-mode` boot
+file to `1080p60` or `auto` to override. The KMS experiment produced a black
+screen on the tested Pi 3 and is not included.

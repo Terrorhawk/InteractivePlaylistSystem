@@ -12,6 +12,7 @@ STATE = BOOT/'ips-monitor'
 CONNECTIONS = Path('/etc/NetworkManager/system-connections')
 LEGACY = STATE/'network-connections'
 SAVED = STATE/'nm-profiles-v2'
+DISPLAY_RUNTIME = Path('/run/ips-display-mode')
 
 
 def durable_write(path, data):
@@ -165,6 +166,20 @@ def restore_profiles():
             path.unlink()
 
 
+def restore_display_mode():
+    source = STATE/'display-mode'
+    try:
+        mode = source.read_text().strip() if source.is_file() else 'auto'
+    except OSError:
+        mode = 'auto'
+    if mode not in ('720p60', '1080p60', 'auto'):
+        mode = 'auto'
+    # Openbox runs as ips; the boot partition is accessible only to root.
+    target = DISPLAY_RUNTIME
+    target.write_text(mode + '\n')
+    target.chmod(0o644)
+
+
 def restore_server_url():
     path = STATE/'server-url'
     if not path.is_file():
@@ -202,11 +217,14 @@ if __name__ == '__main__':
     if len(sys.argv) > 1 and sys.argv[1] == 'migrate':
         migrate_profiles()
         restore_monitor_state()
+    elif len(sys.argv) > 1 and sys.argv[1] == 'display-mode':
+        restore_display_mode()
     elif len(sys.argv) > 1 and sys.argv[1] == 'snapshot':
         snapshot_profiles()
     else:
         restore_profiles()
         restore_monitor_state()
+        restore_display_mode()
         restore_server_url()
         restore_hostname()
         restore_ips_password()

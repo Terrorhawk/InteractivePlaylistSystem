@@ -70,3 +70,14 @@ monitor URL live on the writable FAT boot partition. Changed state is flushed
 before and after replacement, with a second copy for recovery. The agent
 rebuilds the launcher URL from saved state and keeps browser polling timestamps
 in memory. A sudden outage can still damage the boot filesystem or SD card.
+
+### HDMI resolution
+
+New installations and updates without a saved choice default to 720p60 in
+Openbox. The existing FKMS overlay and CPU clock settings are preserved.
+The mode is applied only when the connected HDMI output advertises it.
+Set `720p60`, `1080p60`, or `auto` in
+`/boot/firmware/ips-monitor/display-mode` (or
+`/boot/ips-monitor/display-mode` on older layouts) and reboot to apply.
+`auto` leaves the display's preferred mode unchanged. The installer preserves
+an existing choice. No overclock or thermal-limit changes are made.

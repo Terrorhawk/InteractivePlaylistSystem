@@ -11,7 +11,7 @@ fi
 
 # A standalone copy downloaded with curl has no sibling files. Fetch the
 # installer payload from the same server release before changing the system.
-for payload in agent.py launcher.py jobs.py setup.html overlay_update.py restore_state.py register.py ips-help ips-display.plymouth ips-display.script \
+for payload in agent.py launcher.py jobs.py setup.html overlay_update.py restore_state.py register.py ips-help display-mode.sh ips-display.plymouth ips-display.script \
   ips-plymouth-1280x720.png ips-plymouth-cover.png ips-plymouth-track.png ips-plymouth-fill.png; do
   if [[ ! -s "$SCRIPT_DIR/$payload" ]]; then
     curl -fsSL "$SERVER_URL/api/monitor/v1/software/$payload" -o "$SCRIPT_DIR/$payload"
@@ -178,6 +178,11 @@ install -m 0755 "$SCRIPT_DIR/agent.py" "$SCRIPT_DIR/launcher.py" "$SCRIPT_DIR/jo
 install -m 0644 "$SCRIPT_DIR/setup.html" /opt/ips-monitor/setup.html
 install -m 0644 "$SCRIPT_DIR/VERSION" /opt/ips-monitor/VERSION
 install -m 0755 "$SCRIPT_DIR/ips-help" /usr/local/bin/ips-help
+install -m 0755 "$SCRIPT_DIR/display-mode.sh" /usr/local/bin/ips-display-mode
+if [[ ! -e "$PERSIST_ROOT/display-mode" ]]; then
+  printf '%s\n' 720p60 >"$PERSIST_ROOT/display-mode"
+fi
+/usr/bin/python3 /opt/ips-monitor/restore_state.py display-mode
 install -d -m 0755 /usr/local/share/ips-monitor
 install -m 0644 "$SCRIPT_DIR/VERSION" /usr/local/share/ips-monitor/VERSION
 cat >/usr/local/bin/ips-register <<'EOF'
@@ -293,6 +298,7 @@ fi
 EOF
 
 cat >/home/ips/.config/openbox/autostart <<'EOF'
+/usr/local/bin/ips-display-mode
 xset s off
 xset s noblank
 xset -dpms
