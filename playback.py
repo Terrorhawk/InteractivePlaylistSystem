@@ -3,7 +3,27 @@ import random
 from protocol.ips_remote import Bridge
 
 class EventBridge(Bridge):
+    def __init__(self,*args,store=None,**kwargs):
+        self.store=store
+        super().__init__(*args,**kwargs)
+        if store:
+            from runtime_storage import CommandMirror
+            self.db=CommandMirror(self.db,store)
+            store.bridge=self
+
+    def get(self,key,default=None):
+        if self.store and key not in self.store.meta_loaded:
+            value=self.store.meta(key)
+            if value is not None or (key,) in self.store.before['event_meta']:
+                super().put(key,value)
+        return super().get(key,default)
+
+    def put(self,key,value):
+        if self.store and key not in self.store.meta_loaded:self.get(key)
+        return super().put(key,value)
+
     def artwork_for(self, video):
+        if self.store:return self.store.track_for(video).get('artwork')
         tracks = [self.ns.get('current_track') or {}, *self.ns['queue'], *self.ns['fallback_tracks']]
         return next((track['artwork'] for track in tracks if track.get('id') == video and track.get('artwork')),
                     self.ns['catalogue'].get(video, {}).get('artwork'))
@@ -11,14 +31,17 @@ class EventBridge(Bridge):
     def confirm(self, status):
         reservation=self.get('reservation') or {}
         if reservation.get('origin')=='fallback' and not reservation.get('confirmed'):
-            for index,track in enumerate(self.ns['fallback_tracks']):
-                if track['id']==reservation['id']:
-                    self.put('reservation',{**reservation,'index':index})
-                    break
+            if self.store:
+                index=self.store.fallback_position(reservation['id'])
+                if index is not None:self.put('reservation',{**reservation,'index':index})
+            else:
+                for index,track in enumerate(self.ns['fallback_tracks']):
+                    if track['id']==reservation['id']:
+                        self.put('reservation',{**reservation,'index':index});break
         artwork = None
         if reservation and not reservation.get('confirmed') and status.get('videoId') == reservation['id']:
             artwork = self.artwork_for(reservation['id'])
-        metadata = next((track for track in [*self.ns['queue'], *self.ns['fallback_tracks'], self.ns['catalogue'].get(reservation.get('id'), {})]
+        metadata = self.store.track_for(reservation.get('id')) if self.store else next((track for track in [*self.ns['queue'], *self.ns['fallback_tracks'], self.ns['catalogue'].get(reservation.get('id'), {})]
                          if track.get('id', reservation.get('id')) == reservation.get('id') and track.get('artist')), {})
         result = super().confirm(status)
         if status.get('playbackState') == 'playing' and (self.ns.get('current_track') or {}).get('id') == reservation.get('id'):
@@ -40,6 +63,7 @@ class EventBridge(Bridge):
         return (reservation.get('id') == item['id'] and not reservation.get('confirmed')) or preview.get('id') == item['id']
 
     def cleanup(self):
+        if self.store:return
         now = self.clock()
         self.ns['queue'] = [x for x in self.ns['queue'] if self.locked(x) or x['votes'] > 0 or now-x.get('suppressed_at', x['timestamp']) < 60*self.ns['settings']['nonpositive_expiry_minutes']]
         # Quota records are bounded by the largest configurable window (one day).
@@ -51,10 +75,13 @@ class EventBridge(Bridge):
         frozen = self.get('next_pick')
         if frozen and (frozen['origin'] == 'fallback' or any(x['id'] == frozen['id'] and x['timestamp'] == frozen.get('timestamp') for x in self.ns['queue'])):
             if frozen['origin']=='fallback':
-                for index,track in enumerate(self.ns['fallback_tracks']):
-                    if track['id']==frozen['id']:
-                        frozen={**frozen,'index':index}
-                        break
+                if self.store:
+                    index=self.store.fallback_position(frozen['id'])
+                    if index is not None:frozen={**frozen,'index':index}
+                else:
+                    for index,track in enumerate(self.ns['fallback_tracks']):
+                        if track['id']==frozen['id']:
+                            frozen={**frozen,'index':index};break
             return frozen
         ranked = self.ranked()
         if ranked:
@@ -90,6 +117,9 @@ class EventBridge(Bridge):
         return result
 
     def blocked_until(self, video):
+        if self.store:
+            played=self.store.cooldown(video)
+            return played+self.ns['settings']['repeat_cooldown_minutes']*60 if played is not None else 0
         played = [p['time'] for p in self.ns['stats_data']['plays'] if p['id'] == video]
         return max(played, default=0) + self.ns['settings']['repeat_cooldown_minutes']*60 if played else 0
 

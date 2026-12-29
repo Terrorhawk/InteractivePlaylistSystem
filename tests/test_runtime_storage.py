@@ -66,10 +66,10 @@ class StorageTests(unittest.TestCase):
         app = create_app(self.f.config)
         self.assertEqual(self.snapshot(), saved)
         with self.connection() as c:
-            self.assertEqual(c.execute('SELECT payload FROM event_runtime').fetchone()[0], legacy)
-            self.assertEqual(c.execute('SELECT COUNT(*) FROM runtime_tracks').fetchone()[0], 2)
-            self.assertEqual(c.execute('SELECT COUNT(*) FROM runtime_playlist_tracks').fetchone()[0], 2)
-            self.assertEqual(c.execute('SELECT version FROM schema_version').fetchone()[0], 4)
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM event_runtime').fetchone()[0], 0)
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM event_tracks').fetchone()[0], 2)
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM event_playlist_items').fetchone()[0], 2)
+            self.assertEqual(c.execute('SELECT version FROM schema_version').fetchone()[0], 5)
         # A completed migration is not repeated over newer live data.
         create_app(self.f.config)
         self.assertEqual(self.snapshot(), saved)
@@ -107,7 +107,7 @@ class StorageTests(unittest.TestCase):
         with self.assertRaises(json.JSONDecodeError):
             create_app(self.f.config)
         with self.connection() as c:
-            self.assertEqual(c.execute('SELECT COUNT(*) FROM runtime_state').fetchone()[0], 0)
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM event_playback').fetchone()[0], 0)
             self.assertEqual(c.execute('SELECT payload FROM event_runtime').fetchone()[0], '{broken')
 
     def test_partial_multi_event_migration_resumes_without_crossing_event_data(self):
@@ -124,7 +124,7 @@ class StorageTests(unittest.TestCase):
             c.execute('UPDATE schema_version SET version=3'); c.commit()
         with self.assertRaises(json.JSONDecodeError): create_app(self.f.config)
         with self.connection() as c:
-            migrated = c.execute('SELECT event_id,revision FROM runtime_state').fetchone()
+            migrated = c.execute('SELECT event_id,revision FROM event_playback').fetchone()
             self.assertEqual(migrated['event_id'], ids[0])
             revision = migrated['revision']
             source = copy.deepcopy(saved)
@@ -137,7 +137,7 @@ class StorageTests(unittest.TestCase):
                 state = RuntimeStore(eid, lambda conn, sql, args=(): conn.execute(sql, args), c).load()
                 self.assertEqual(state['namespace']['custom_event_marker'], eid)
                 self.assertEqual(state['meta']['event'], eid)
-            self.assertEqual(c.execute('SELECT revision FROM runtime_state WHERE event_id=?', (ids[0],)).fetchone()[0], revision)
+            self.assertEqual(c.execute('SELECT revision FROM event_playback WHERE event_id=?', (ids[0],)).fetchone()[0], revision)
 
     def test_normal_polls_do_not_write_or_take_event_write_lock(self):
         self.f.post(self.f.client, '/party/fallback', playlist='PLtest', action='add')
@@ -147,7 +147,7 @@ class StorageTests(unittest.TestCase):
         original = self.db._open
         def observed():
             connection=original(); connection.set_trace_callback(sql.append); return connection
-        with patch.object(self.db, '_open', observed), patch('runtime_storage.flatten', side_effect=AssertionError('No serialization on unchanged polls')):
+        with patch.object(self.db, '_open', observed):
             for endpoint in ['/party/state', '/party/api/modern', '/party/monitor/state'] * 3:
                 self.assertEqual(self.f.client.get(endpoint).status_code, 200)
         self.assertFalse(any(s.upper().startswith(('INSERT', 'UPDATE', 'DELETE', 'BEGIN IMMEDIATE')) or 'FOR UPDATE' in s.upper() for s in sql), sql)
@@ -169,9 +169,9 @@ class StorageTests(unittest.TestCase):
             response = guest.post('/party/vote', data=dict(csrf=csrf, video=fixtures.A, direction='1'))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(writes), 3, writes)  # state revision, one queue row, one vote
-        self.assertEqual(sum('UPDATE runtime_queue ' in s for s in writes), 1)
-        self.assertEqual(sum('INSERT INTO runtime_votes ' in s for s in writes), 1)
-        self.assertFalse(any('runtime_tracks ' in s or 'event_runtime ' in s for s in writes))
+        self.assertEqual(sum('UPDATE event_queue ' in s for s in writes), 1)
+        self.assertEqual(sum('INSERT INTO event_votes ' in s for s in writes), 1)
+        self.assertFalse(any('event_tracks ' in s or 'event_runtime ' in s for s in writes))
 
     def test_stale_poll_cannot_overwrite_a_newer_writer(self):
         original_view = self.f.app.view_functions['state']
@@ -187,7 +187,7 @@ class StorageTests(unittest.TestCase):
             if marker['inject'] and not marker['changed']:
                 marker['changed'] = True
                 with self.connection() as c:
-                    c.execute('UPDATE runtime_state SET revision=revision+1,fallback_index=17 WHERE event_id=?', (self.event_id,))
+                    c.execute('UPDATE event_playback SET revision=revision+1,v_fallback_index=17 WHERE event_id=?', (self.event_id,))
                     c.commit()
             return result
         with patch.dict(self.f.app.view_functions, {'state': stale}), patch.object(ManagedConnection, 'rollback', concurrent):

@@ -85,15 +85,27 @@ def install_events(app, query, execute, allowed, page, language, admin_path):
                                  (name, json.dumps(settings), event['id'], request.form.get('revision', '')))
                 if cursor.rowcount != 1:
                     abort(409, 'Instellingen zijn ondertussen gewijzigd. Herlaad de pagina.')
+                if settings['fallback_max_minutes'] != previous.get('fallback_max_minutes'):
+                    from playback import EventBridge, sync_fallback
+                    from runtime_storage import RuntimeStore
+
+                    # The settings UPDATE holds the event lock until both changes commit.
+                    store = RuntimeStore(event['id'], execute, g.db)
+                    saved = store.load(lazy=True)
+                    if saved:
+                        store.ns['settings'] = settings
+                        bridge = EventBridge(store.ns, ':memory:', store.token, event['id'], store=store)
+                        try:
+                            sync_fallback(bridge)
+                            changes = store.plan(bridge)
+                            if changes:
+                                store.write(changes)
+                        finally:
+                            bridge.db.close()
             g.db.commit()
             return redirect(request.path)
         return page(event['name'] if event else translate('Nieuw event',language)+': '+slug, event_form=True, event=event,
                     settings=json.loads(event['settings']) if event else {k:v[1] for k,v in RULES.items()})
     @app.get('/<slug>/')
     def public(slug):
-        if not g.site:
-            abort(404)
-        event = query('SELECT * FROM events WHERE site_id=? AND slug=?', (g.site['id'], slug), one=True)
-        if not event:
-            abort(404)
         return app.view_functions['music'](slug)

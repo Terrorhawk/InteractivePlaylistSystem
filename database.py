@@ -1,5 +1,6 @@
 """Durable database connections and startup schema. Request hooks own transaction completion."""
 import os
+import re
 import sqlite3
 import uuid
 import time
@@ -93,13 +94,19 @@ class Database:
                                cursorclass=pymysql.cursors.DictCursor, autocommit=False, connect_timeout=3, read_timeout=5, write_timeout=5)
     def execute(self, db, sql, args=()):
         try:
+            from event_rule_records import rewrite,insert_values
+            if sql=='INSERT INTO events VALUES (?,?,?,?,?,1)':sql,args=insert_values(args)
+            else:sql,args=rewrite(sql,args)
             cursor = db.cursor()
             cursor.execute(sql if self.app.config['SQLITE_TEST_PATH'] else sql.replace('?', '%s'), args)
             return cursor
         except (pymysql.OperationalError,pymysql.InterfaceError) as error:self.fail(error)
     def query(self, sql, args=(), one=False):
         cursor = self.execute(g.db, sql, args)
-        try:return cursor.fetchone() if one else cursor.fetchall()
+        try:
+            from event_rule_records import hydrate
+            rows=cursor.fetchone() if one else cursor.fetchall()
+            return hydrate(rows) if one else [hydrate(r) for r in rows]
         except (pymysql.OperationalError,pymysql.InterfaceError) as error:self.fail(error)
 
 
@@ -115,7 +122,13 @@ def initialize(app, db):
                 if row['acquired']!=1:
                     raise pymysql.OperationalError(1040,'Schema initialization busy')
                 schema_lock=True
-            for sql in SCHEMA:
+            execute(db, SCHEMA[0])
+            versions = {row['version'] for row in execute(db, 'SELECT version FROM schema_version').fetchall()}
+            if versions == {5}:
+                return
+            if not versions <= {1, 2, 3, 4}:
+                raise ValueError('Niet ondersteunde schemaversie')
+            for sql in SCHEMA[1:]:
                 execute(db, sql)
             event_encoding = {}
             if not app.config['SQLITE_TEST_PATH']:
@@ -125,7 +138,8 @@ def initialize(app, db):
                 execute(db, sql)
             for name, table, columns in INDEXES:
                 if app.config['SQLITE_TEST_PATH']:
-                    execute(db, f'CREATE INDEX IF NOT EXISTS {name} ON {table} ({columns})')
+                    index_columns=re.sub(r'\(\d+\)','',columns)
+                    execute(db, f'CREATE INDEX IF NOT EXISTS {name} ON {table} ({index_columns})')
                 elif not execute(db, f'SHOW INDEX FROM {table} WHERE Key_name=?', (name,)).fetchone():
                     execute(db, f'CREATE INDEX {name} ON {table} ({columns})')
             if not app.config['SQLITE_TEST_PATH']:
@@ -136,19 +150,18 @@ def initialize(app, db):
             for name, definition in (('metadata', "TEXT NOT NULL DEFAULT '{}'"), ('pending_command', 'TEXT'), ('ssh_password', 'VARCHAR(120)'), ('action_status', 'TEXT')):
                 if name not in columns:
                     execute(db, 'ALTER TABLE monitor_devices ADD COLUMN '+name+' '+definition)
-            versions = execute(db, 'SELECT version FROM schema_version').fetchall()
-            if versions and any(row['version'] not in (1, 2, 3, 4) for row in versions):
-                raise ValueError('Niet ondersteunde schemaversie')
+            from event_rule_records import migrate as migrate_rules
+            migrate_rules(app,owner,db)
+            from device_records import migrate as migrate_devices
+            migrate_devices(app,owner,db)
             migrate_legacy(app, owner, db)
-            if not versions:
-                execute(db, 'INSERT INTO schema_version VALUES (4)')
-            elif any(row['version'] in (1, 2, 3) for row in versions):
-                execute(db, 'UPDATE schema_version SET version=4 WHERE version IN (1,2,3)')
             if not execute(db, 'SELECT id FROM users WHERE global_admin=1').fetchone():
                 username, password = app.config['ADMIN_USERNAME'], app.config['ADMIN_PASSWORD']
                 if not username or not password or len(password) < 8:
                     raise ValueError('Eerste start vereist IPS_ADMIN_USERNAME en IPS_ADMIN_PASSWORD (minimaal 8 tekens)')
                 execute(db, 'INSERT INTO users VALUES (?,?,?,1)', (str(uuid.uuid4()), username, generate_password_hash(password)))
+            execute(db, 'DELETE FROM schema_version')
+            execute(db, 'INSERT INTO schema_version VALUES (5)')
             db.commit()
         finally:
             if schema_lock:

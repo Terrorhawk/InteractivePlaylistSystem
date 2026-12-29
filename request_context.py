@@ -36,7 +36,8 @@ def install_context(app, connect, query, admin_host, admin_path, language, page,
             return None
         if availability:availability.ensure_ready()
         g.db = connect()
-        g.user = query('SELECT * FROM users WHERE id=?', (session.get('user_id', ''),), one=True)
+        user_id = session.get('user_id')
+        g.user = query('SELECT id,username,global_admin FROM users WHERE id=?', (user_id,), one=True) if user_id else None
         session.setdefault('csrf', secrets.token_urlsafe(32))
         if request.path == '/health':
             return None

@@ -113,7 +113,9 @@ class Bridge:
         if video_id:
             payload['videoId'] = video_id
             # Matched by video ID: never label outgoing A with reserved B's title.
-            candidates=[self.get('reservation') or {},self.ns.get('current_track') or {}]+self.ns.get('queue',[])+self.ns.get('fallback_tracks',[])
+            candidates=[self.get('reservation') or {},self.ns.get('current_track') or {}]
+            if getattr(self,'store',None):candidates.append(self.store.track_for(video_id))
+            else:candidates+=self.ns.get('queue',[])+self.ns.get('fallback_tracks',[])
             track=next((item for item in candidates if item.get('id')==video_id and item.get('title')),None)
             if track:payload['metadata']={'videoId':video_id,'title':str(track['title'])[:512]}
         self.db.execute('INSERT INTO commands VALUES (?,?,?,?,?)',

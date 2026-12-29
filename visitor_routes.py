@@ -55,7 +55,8 @@ def install_visitors(app, bridge, allowed, page, admin_required):
                 blocked = bridge.blocked_until(video)
                 results.append(dict(id=video, title=str(track.get('title','Onbekend'))[:240], artist=artist, duration=track.get('duration',''), blockedUntil=blocked*1000,
                                     blocked_until=blocked*1000, cooldown=max(0, math.ceil((blocked-bridge.clock())/60))))
-            bridge.ns['catalogue'] = {k:v for k,v in bridge.ns['catalogue'].items() if v['at'] > bridge.clock()-86400}
+            if not bridge.store:
+                bridge.ns['catalogue'] = {k:v for k,v in bridge.ns['catalogue'].items() if v['at'] > bridge.clock()-86400}
             if 'query' in request.args:
                 return render_template('music.html',event_name=g.event['name'],event=g.event,admin=allowed(event=g.event),settings=bridge.ns['settings'],csrf=session['csrf'],offline=bridge.ns['visitor_offline'],offline_message=offline_message(),results=results,query=query_text)
             return jsonify(results=results)
@@ -73,13 +74,13 @@ def install_visitors(app, bridge, allowed, page, admin_required):
             abort(409, 'Verzoek ontbreekt of staat al vast.')
         visitor, now = session['visitor'], bridge.clock()
         records = bridge.ns['votes']
-        if any(x['visitor'] == visitor and x['track'] == item['key'] for x in records):
+        if bridge.store.voted(visitor,item['key']) if bridge.store else any(x['visitor'] == visitor and x['track'] == item['key'] for x in records):
             abort(409, 'Je hebt al gestemd op dit verzoek.')
         if direction < 0:
             if any(x['owner'] == visitor for x in bridge.ns['queue']):
                 abort(409, 'Met een eigen open verzoek kun je niet downvoten.')
             rule = bridge.ns['settings']
-            used = sum(x['visitor'] == visitor and x['direction'] == -1 and x['at'] > now-rule['downvote_window_minutes']*60 for x in records)
+            used = bridge.store.vote_count(visitor,now-rule['downvote_window_minutes']*60) if bridge.store else sum(x['visitor'] == visitor and x['direction'] == -1 and x['at'] > now-rule['downvote_window_minutes']*60 for x in records)
             if used >= rule['downvote_limit']:
                 abort(409, translate("Maximaal {limit} downvotes per {minutes} minuten.", app.jinja_env.globals["ips_language"]).format(limit=rule["downvote_limit"], minutes=rule["downvote_window_minutes"]))
         records.append(dict(visitor=visitor, track=item['key'], direction=direction, at=now, active=True))
@@ -97,19 +98,23 @@ def install_visitors(app, bridge, allowed, page, admin_required):
             cast_vote(video, 1)
         else:
             now, visitor, rule = bridge.clock(), session['visitor'], bridge.ns['settings']
-            if sum(x['visitor'] == visitor and x['at'] > now-rule['request_window_minutes']*60 for x in bridge.ns['requests']) >= rule['request_limit']:
+            used=bridge.store.request_count(visitor,now-rule['request_window_minutes']*60) if bridge.store else sum(x['visitor'] == visitor and x['at'] > now-rule['request_window_minutes']*60 for x in bridge.ns['requests'])
+            if used >= rule['request_limit']:
                 abort(409, translate("Maximaal {limit} aanvragen per {minutes} minuten.", app.jinja_env.globals["ips_language"]).format(limit=rule["request_limit"], minutes=rule["request_window_minutes"]))
             record = bridge.ns['catalogue'].get(video)
             if not record or bridge.blocked_until(video) > now:
                 abort(409, 'Zoek dit nummer eerst of wacht tot de herhaalblokkade voorbij is.')
-            for item in bridge.ns['queue']:
-                for vote in bridge.ns['votes']:
-                    if vote['visitor'] == visitor and vote['track'] == item['key'] and vote['direction'] == -1 and vote['active']:
-                        # A frozen successor is not re-ranked, but its score can reflect the reversal.
-                        item['votes'] += 1
-                        vote['active'] = False
-                        if item['votes'] > 0:
-                            item.pop('suppressed_at', None)
+            if bridge.store:
+                bridge.store.reverse_downvotes(visitor,bridge.ns['queue'])
+            else:
+                for item in bridge.ns['queue']:
+                    for vote in bridge.ns['votes']:
+                        if vote['visitor'] == visitor and vote['track'] == item['key'] and vote['direction'] == -1 and vote['active']:
+                            # A frozen successor is not re-ranked, but its score can reflect the reversal.
+                            item['votes'] += 1
+                            vote['active'] = False
+                            if item['votes'] > 0:
+                                item.pop('suppressed_at', None)
             key = str(uuid.uuid4())
             bridge.ns['queue'].append(dict(id=video, key=key, title=record['title'], votes=1, owner=visitor, timestamp=now,
                                            duration=record.get('duration'), artwork=record.get('artwork'), artist=record.get('artist', ''), display_title=record.get('display_title', record['title'])))
@@ -138,15 +143,14 @@ def install_visitors(app, bridge, allowed, page, admin_required):
     def old_playlists(slug):
         admin_required()
         from urllib.parse import urlencode
-        summaries = [
-            dict(code=playlist['id'], name=playlist['name'],
-                 track_count=len(playlist['tracks']),
-                 duration=sum(track.get('duration', 0) for track in playlist['tracks']),
-                 url='https://music.youtube.com/playlist?'+urlencode({'list': playlist['id']}))
-            for playlist in bridge.ns['playlists']
-        ]
+        summaries = [dict(code=p['id'],name=p['name'],track_count=p['track_count'],duration=p['duration'] or 0,
+                          url='https://music.youtube.com/playlist?'+urlencode({'list':p['id']}))
+                     for p in bridge.store.playlist_summaries()] if bridge.store else [
+            dict(code=p['id'],name=p['name'],track_count=len(p['tracks']),duration=sum(t.get('duration',0) for t in p['tracks']),
+                 url='https://music.youtube.com/playlist?'+urlencode({'list':p['id']})) for p in bridge.ns['playlists']]
+
         return jsonify(playlists=summaries,
-                       total_songs=len(bridge.ns['fallback_tracks']),total_duration=sum(t.get('duration',0) for t in bridge.ns['fallback_tracks']))
+                       total_songs=len(bridge.ns['fallback_tracks']),total_duration=bridge.store.fallback_summary()[1] if bridge.store else sum(t.get('duration',0) for t in bridge.ns['fallback_tracks']))
 
     # Registration is deferred until all target view functions are defined.
     def register_legacy_ui():

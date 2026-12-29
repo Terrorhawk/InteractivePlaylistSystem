@@ -1,4 +1,16 @@
-# Relational runtime migration — 0.2.21-alpha4
+# Runtime storage migration
+
+## Schema 5, starting in 0.2.21-alpha8
+
+Schema 5 is introduced in alpha8. It stores track and command fields, player status, event rules and monitor device information in typed columns. JSON is retained for presentation documents and unknown optional fields. Layout and announcement scheduling are edited and rendered as documents. Player sync and visitor state do not fetch them. Fixed fields used for filtering, ranking or counting are stored in columns.
+
+Regular monitor polls read the display fields of the queue, a bounded fallback preview and the relevant player state. A preview uses one query, or two when it wraps to the start. Playlist edits recalculate fallback count, duration and the configuration version in the same transaction. Matching player syncs read these cached values without querying fallback rows. A new configuration reads the track IDs and titles. Visitor polls look up vote flags only for visible queue items, and requests and searches use indexed quota and cooldown queries. Playlist edits and shuffle still need the playlist contents.
+
+Before upgrading, stop the IPS instances using the database and take a full backup. On startup, the migration prefers the active schema 4 rows over the old `event_runtime.payload` snapshot. It uses that snapshot only for an event that has no schema 4 runtime. For each event, it compares the new records with the selected source. A successful comparison deletes the obsolete runtime rows and the historical payload in the same transaction. An interrupted or failed import can be retried on restart. Once the migration and bootstrap commit schema version 5, later starts skip schema setup and legacy scans. The legacy tables remain for schema compatibility. Their physical space may still be allocated by the database after deleting the rows.
+
+To roll back, restore the pre-upgrade database backup and run the matching previous IPS version.
+
+## Schema 4 history
 
 Version 0.2.21-alpha4 introduces schema version **4**, without changing player HTTP routes, payloads, authentication tokens or command identities.
 

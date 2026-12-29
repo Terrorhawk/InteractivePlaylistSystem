@@ -12,6 +12,8 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 
 def install_monitors(app, query, execute, admin_path):
+    from device_records import adapters
+    query,execute=adapters(query,execute)
     def wifi_profiles():
         rows = query('SELECT id,ssid,password,hidden,revision FROM monitor_wifi_networks ORDER BY id')
         profiles = [dict(id=row['id'], ssid=row['ssid'], password=row['password'],
@@ -36,9 +38,9 @@ def install_monitors(app, query, execute, admin_path):
         response.headers['Cache-Control'] = 'no-store'
         return response
 
-    def device_auth(device_id):
+    def device_auth(device_id,fields="*"):
         from datetime import datetime, timezone
-        device = query('SELECT * FROM monitor_devices WHERE id=?', (device_id,), one=True)
+        device = query('SELECT '+fields+' FROM monitor_devices WHERE id=?', (device_id,), one=True)
         supplied = request.headers.get('Authorization', '').removeprefix('Bearer ')
         if not device or not check_password_hash(device['secret_hash'], supplied):
             abort(401, 'Ongeldige schermkoppeling.')
@@ -127,7 +129,7 @@ def install_monitors(app, query, execute, admin_path):
 
     @app.get('/api/monitor/v1/<device_id>/config')
     def monitor_config(device_id):
-        device = device_auth(device_id)
+        device = device_auth(device_id,fields='id,secret_hash,event_id')
         event = query('SELECT e.slug,e.site_id FROM events e WHERE e.id=?',
                       (device['event_id'] or '',), one=True)
         # Use the first registered host, supporting sites with multiple domains.

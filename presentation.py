@@ -16,8 +16,14 @@ def install_presentation(app, query, language, admin_path):
         if event is None and getattr(g, 'site', None) and request.view_args and request.view_args.get('slug'):
             event = query('SELECT * FROM events WHERE site_id=? AND slug=?',
                           (g.site['id'], request.view_args['slug']), one=True)
-        colors, show_qr = event_layout(json.loads(event['settings']) if event else {})
-        return dict(monitor_settings=monitor_settings(json.loads(event['settings']) if event else {}), layout_colors=colors, monitor_qr=show_qr, monitor_animation=monitor_background(json.loads(event['settings']) if event else {}) != 'static', monitor_background=monitor_background(json.loads(event['settings']) if event else {}), new_year=new_year_settings(json.loads(event['settings']) if event else {}))
+        elif event is not None and 'settings' not in event.keys():
+            # A compact API request may still render an HTML error page.
+            event = query('SELECT * FROM events WHERE id=?', (event['id'],), one=True)
+        settings = json.loads(event['settings']) if event else {}
+        colors, show_qr = event_layout(settings)
+        background = monitor_background(settings)
+        return dict(monitor_settings=monitor_settings(settings), layout_colors=colors, monitor_qr=show_qr,
+                    monitor_animation=background != 'static', monitor_background=background, new_year=new_year_settings(settings))
 
     def page(title, **data):
         if data.get('login'):

@@ -53,10 +53,15 @@ def install_event_monitor(app, bridge, allowed, offline_message):
         if not admin:
             for key in ('deviceName', 'deviceType', 'appVersion', 'adapterVersion'):
                 player.pop(key, None)
-        ordered_queue = sorted(bridge.ns['queue'], key=lambda item: (-item['votes'], item['timestamp']))
+        visitor = None if monitor else session['visitor']
+        ordered_queue = bridge.store.display_queue(monitor, visitor) if bridge.store else sorted(bridge.ns['queue'], key=lambda item: (-item['votes'], item['timestamp']))
         tracks = bridge.ns['fallback_tracks']
         offset = bridge.ns['fallback_index']
-        upcoming = [tracks[(offset+i) % len(tracks)] for i in range(min(len(tracks), bridge.ns['settings']['fallback_preview_count']))] if tracks else []
+        limit = bridge.ns['settings']['fallback_preview_count']
+        if bridge.store:
+            upcoming = bridge.store.fallback_preview(limit)
+        else:
+            upcoming = [tracks[(offset+i) % len(tracks)] for i in range(min(len(tracks), limit))] if tracks else []
         preview = [dict(id=track['id'], title=track['title'], duration=track.get('duration')) for track in upcoming]
         if monitor:
             current = bridge.ns['current_track'] or {}
@@ -81,9 +86,13 @@ def install_event_monitor(app, bridge, allowed, offline_message):
             display_player = recent if transitioning else player
             displaying = playing or transitioning
             position = display_player.get('position') or 0
-            artwork = bridge.artwork_for(current['id']) if known or transitioning else None
-            metadata = next((track for track in [current, *bridge.ns['queue'], *bridge.ns['fallback_tracks'], bridge.ns['catalogue'].get(current.get('id'), {})]
-                             if track.get('id', current.get('id')) == current.get('id') and track.get('artist')), current)
+            if bridge.store:
+                metadata = bridge.store.track_for(current['id']) if displaying else {}
+                artwork = metadata.get('artwork')
+            else:
+                artwork = bridge.artwork_for(current['id']) if displaying else None
+                metadata = next((track for track in [current, *bridge.ns['queue'], *bridge.ns['fallback_tracks'], bridge.ns['catalogue'].get(current.get('id'), {})]
+                                 if track.get('id', current.get('id')) == current.get('id') and track.get('artist')), current)
             if playing and not metadata.get('artist'):
                 record = bridge.ns['catalogue'].setdefault(current['id'], dict(title=current.get('title', current['id']), at=bridge.clock()))
                 if bridge.clock()-record.get('monitor_metadata_checked', -3601) > 300:
@@ -106,7 +115,7 @@ def install_event_monitor(app, bridge, allowed, offline_message):
                         pass
                 if record.get('artist'):
                     metadata = record
-                    for track in [current, *bridge.ns['fallback_tracks'], *[track for playlist in bridge.ns['playlists'] for track in playlist['tracks']]]:
+                    for track in [current] if bridge.store else [current, *bridge.ns['fallback_tracks'], *[track for playlist in bridge.ns['playlists'] for track in playlist['tracks']]]:
                         if track.get('id') == current['id']:
                             track['artist'] = record['artist']
                             track['display_title'] = record.get('display_title', track['title'])
@@ -124,13 +133,14 @@ def install_event_monitor(app, bridge, allowed, offline_message):
                            queue=[dict(title=item['title'], votes=item['votes'], duration=item.get('duration'))
                                   for item in ordered_queue],
                            fallback=[dict(title=track['title'], duration=track.get('duration')) | ({'artist':track['artist']} if track.get('artist') else {}) for track in upcoming])
+        voted_keys = set() if bridge.store else {v['track'] for v in bridge.ns['votes'] if v['visitor'] == visitor}
         queue = []
         for item in ordered_queue:
-            queue.append({k:item[k] for k in ('id', 'title', 'votes')} | dict(mine=item['owner'] == session['visitor'], locked=bridge.locked(item), voted=any(v['track']==item['key'] and v['visitor']==session['visitor'] for v in bridge.ns['votes']),
+            queue.append({k:item[k] for k in ('id', 'title', 'votes')} | dict(mine=item['owner'] == visitor, locked=bridge.locked(item), voted=bool(item['voted']) if bridge.store else item['key'] in voted_keys,
                 expiresAt=(item.get('suppressed_at', item['timestamp'])+60*bridge.ns['settings']['nonpositive_expiry_minutes'])*1000 if item['votes'] <= 0 and not bridge.locked(item) else None))
-        return jsonify(canDownvote=not any(x['owner']==session['visitor'] for x in bridge.ns['queue']), offline=bridge.ns['visitor_offline'], online=bridge.ns['IS_ONLINE'], queue=queue, player=player,
+        return jsonify(canDownvote=not any(x['owner']==session['visitor'] for x in ordered_queue), offline=bridge.ns['visitor_offline'], online=bridge.ns['IS_ONLINE'], queue=queue, player=player,
                        connected=snapshot['connected'], current=bridge.ns['current_track'], next=bridge.get('next_pick'), fallback=preview,
-                       fallbackActive=not bool(bridge.ranked()), automatic=snapshot['auto'], error=snapshot['error'] if admin else None,
-                       fallbackCount=len(tracks), fallbackDuration=sum(x.get('duration',0) for x in tracks))
+                       fallbackActive=not bridge.store.has_eligible_queue() if bridge.store else not bool(bridge.ranked()), automatic=snapshot['auto'], error=snapshot['error'] if admin else None,
+                       fallbackCount=len(tracks), fallbackDuration=bridge.store.fallback_summary()[1] if bridge.store else sum(x.get('duration',0) for x in tracks))
 
     return state

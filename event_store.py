@@ -3,13 +3,16 @@
 Install after global request hooks. Error responses never persist partially mutated runtime.
 """
 from database import DatabaseUnavailable
-from runtime_storage import RuntimeStore, defaults
+from runtime_storage import RuntimeStore
 from request_context import database_unavailable_response
-import json
 import secrets
 import time
 from flask import g, request, session, abort
-from playback import EventBridge, sync_fallback
+from playback import EventBridge
+from event_rule_records import RULE_COLUMNS, load_settings
+
+POLL_META = ('event', 'active_player_token', 'status', 'player', 'auto', 'reservation', 'error', 'next_pick')
+MONITOR_META = ('monitor_playing', 'monitor_transition', 'crossfade_context')
 
 def install_event_store(app, execute, query):
     paths = {'music', 'monitor', 'search', 'add', 'vote', 'control', 'fallback', 'adjust', 'remove', 'state', 'ips-pair', 'admin', 'upvote', 'downvote'}
@@ -33,25 +36,29 @@ def install_event_store(app, execute, query):
         elif g.runtime_read_poll:
             # Keep all relational reads in one MVCC snapshot, even on a READ COMMITTED server.
             execute(g.db, 'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
-        sql = 'SELECT * FROM events WHERE site_id=? AND slug=?'
-        event = query(sql + ('' if app.config['SQLITE_TEST_PATH'] or g.runtime_read_poll else ' FOR UPDATE'), (g.site['id'], slug), one=True)
+        fields = ['id', 'site_id', 'slug', 'name', 'revision', *RULE_COLUMNS]
+        # Appearance and announcements are used on pages and monitor polls, not by player syncs.
+        if not (parts[1:2] == ['api'] or parts[1:] == ['state']):
+            fields.append('settings')
+        sql = 'SELECT ' + ','.join(fields) + ' FROM events WHERE site_id=? AND slug=?'
+        suffix = '' if app.config['SQLITE_TEST_PATH'] or g.runtime_read_poll else ' FOR UPDATE'
+        event = execute(g.db, sql + suffix, (g.site['id'], slug)).fetchone()
         if not event:
             abort(404)
         g.event = event
         store = RuntimeStore(event['id'], execute, g.db)
-        saved = store.load()
+        saved = store.load(lazy=True)
         g.runtime_store = store
-        ns = saved['namespace'] if saved else defaults()
-        saved = saved or {}
-        ns['settings'] = json.loads(event['settings'])
-        b = EventBridge(ns, ':memory:', saved.get('token') or secrets.token_urlsafe(32), event['id'], clock=app.config.get('CLOCK', time.time))
-        for key, value in saved.get('meta', {}).items():
-            b.put(key, value)
-        for row in saved.get('commands', []):
-            b.db.execute('INSERT INTO commands VALUES (?,?,?,?,?)', row)
+        ns = saved['namespace'] if saved else store.initialize(secrets.token_urlsafe(32))
+        ns['settings'] = load_settings(event)
+        if g.runtime_read_poll:
+            names = POLL_META + MONITOR_META if parts[1:] == ['monitor', 'state'] else POLL_META
+            if ns['visitor_offline'] and not g.user:
+                names = ('event', 'active_player_token')
+            store.prefetch_meta(names)
+        b = EventBridge(ns, ':memory:', store.token, event['id'], clock=app.config.get('CLOCK', time.time), store=store)
         b.token = b.get('active_player_token') or b.token
-        sync_fallback(b)
-        b.cleanup()
+        store.cleanup(b,b.clock(),write=request.method!='GET')
         g.bridge = b
         session.setdefault('visitor', secrets.token_urlsafe(24))
 
@@ -60,11 +67,8 @@ def install_event_store(app, execute, query):
         b = getattr(g, 'bridge', None)
         if b and response.status_code < 400 and not getattr(g,'runtime_failed',False):
             try:
-                state = dict(namespace=b.ns, token=b.token,
-                             meta={r['key']: json.loads(r['value']) for r in b.db.execute('SELECT * FROM meta')},
-                             commands=[list(r) for r in b.db.execute('SELECT * FROM commands')])
                 store = g.runtime_store
-                changes = store.changes(state)
+                changes = store.plan(b)
                 if changes is not None:
                     if g.runtime_read_poll:
                         # Upgrade only changed snapshots, never overwrite a concurrent player/vote.
@@ -73,7 +77,7 @@ def install_event_store(app, execute, query):
                             execute(g.db, 'BEGIN IMMEDIATE')
                         suffix = '' if app.config['SQLITE_TEST_PATH'] else ' FOR UPDATE'
                         latest = query('SELECT revision FROM events WHERE id=?' + suffix, (g.event['id'],), one=True)
-                        current = query('SELECT revision FROM runtime_state WHERE event_id=?', (g.event['id'],), one=True)
+                        current = query('SELECT revision FROM event_playback WHERE event_id=?', (g.event['id'],), one=True)
                         if not latest or latest['revision'] != g.event['revision'] or (current['revision'] if current else 0) != store.revision:
                             return response  # A newer request owns the state; no replay of stale GET effects.
                     store.write(changes)

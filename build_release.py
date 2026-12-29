@@ -10,7 +10,7 @@ FILES = [
     'app.py', 'wsgi.py', 'configuration.py', 'database.py', 'auth.py',
     'presentation.py', 'request_context.py', 'admin_routes.py', 'event_routes.py',
     'layout_routes.py', 'monitor_routes.py', 'management.py', 'layout.py',
-    'runtime.py', 'runtime_storage.py', 'event_store.py', 'playback.py', 'visitor_routes.py',
+    'runtime.py', 'runtime_storage.py', 'runtime_storage_v4.py', 'runtime_records.py', 'runtime_store_v5.py', 'device_records.py', 'event_rule_records.py', 'event_store.py', 'playback.py', 'visitor_routes.py',
     'narrowcasting.py', 'narrowcast_routes.py', 'offline_format.py', 'event_monitor.py', 'media.py', 'catalogue_service.py', 'i18n.py', 'release_info.py',
     'protocol/ips_remote.py', 'protocol/player_v6.py', 'protocol/player_state.py',
     # Templates and rendered script/style includes.
@@ -29,8 +29,8 @@ FILES = [
     'compose.yaml', 'compose.external-db.yaml',
     'compose.registry.yaml', 'compose.registry.external-db.yaml', 'DOCKER.md', 'STORAGE-MIGRATION.md',
     'portainer-stack.yaml', 'portainer-external-db.yaml',
-    'CHANGELOG.md', 'RELEASE-NOTES-0.2.21-alpha4.md', 'RELEASE-NOTES-0.2.21-alpha5.md', 'RELEASE-NOTES-0.2.21-alpha6.md', 'RELEASE-NOTES-0.2.21-alpha7.md', 'README.md', 'REFACTORING.md', 'VALIDATIE.md', 'NOTICE.md', 'build_release.py',
-    'tests/test_runtime_storage.py', 'tests/test_database_outage.py', 'tests/test_app.py', 'tests/test_runtime.py', 'tests/test_pi_jobs.py', 'tests/test_pi_overlay.py', 'tests/test_pi_profiles.py', 'tests/test_pi_register.py', 'tests/test_pi_state.py', 'tests/test_pi_display.py',
+    'CHANGELOG.md', 'RELEASE-NOTES-0.2.21-alpha4.md', 'RELEASE-NOTES-0.2.21-alpha5.md', 'RELEASE-NOTES-0.2.21-alpha6.md', 'RELEASE-NOTES-0.2.21-alpha7.md', 'RELEASE-NOTES-0.2.21-alpha8.md', 'README.md', 'REFACTORING.md', 'VALIDATIE.md', 'NOTICE.md', 'build_release.py',
+    'tests/test_runtime_loading.py', 'tests/test_runtime_storage.py', 'tests/test_database_outage.py', 'tests/test_app.py', 'tests/test_runtime.py', 'tests/test_pi_jobs.py', 'tests/test_pi_overlay.py', 'tests/test_pi_profiles.py', 'tests/test_pi_register.py', 'tests/test_pi_state.py', 'tests/test_pi_display.py',
     'tests/test_narrowcasting.py', 'tests/test_offline_format.py', 'tests/test_recovery.py', 'tests/test_pi_agent.py', 'tests/test_distribution.py',
     'tests/test_fireworks.py', 'tests/test_frontend.py', 'tests/test_mariadb.py',
     # Pi installation payload. VERSION is generated from release_info below.

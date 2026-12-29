@@ -13,6 +13,8 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 
 def install_admin(app, query, execute, allowed, require_global, page, admin_path):
+    from device_records import adapters
+    query,execute=adapters(query,execute)
     @app.get('/release-update')
     def release_update():
         return jsonify(version=available_update())

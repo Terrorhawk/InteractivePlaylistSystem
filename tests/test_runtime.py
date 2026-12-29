@@ -936,7 +936,7 @@ class CrudTests(unittest.TestCase):
             db.commit()
         finally:db.close()
         app=create_app(self.config)
-        self.assertEqual(self.row('schema_version')['version'],4)
+        self.assertEqual(self.row('schema_version')['version'],5)
         client=app.test_client();self.login(client)
         self.assertIn(b'Testevent',client.get('/party/settings').data)
 

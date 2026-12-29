@@ -83,7 +83,7 @@ class DatabaseOutageTests(unittest.TestCase):
 
     def test_lost_query_returns_503_and_retains_runtime(self):
         before=self.payload();original=self.db._open
-        with patch.object(self.db,'_open',side_effect=lambda:FaultConnection(original(),fail_sql='FROM runtime_state')):
+        with patch.object(self.db,'_open',side_effect=lambda:FaultConnection(original(),fail_sql='FROM event_playback')):
             response=self.f.client.get('/party/monitor/state')
             self.assertEqual(response.status_code,503)
             self.assertEqual(response.json['code'],'database_unavailable')
@@ -94,7 +94,7 @@ class DatabaseOutageTests(unittest.TestCase):
         for mode in ('write','commit'):
             self.db.healthy();before=self.payload();connections=[]
             def opened():
-                connection=FaultConnection(original(),fail_sql='UPDATE runtime_state' if mode=='write' else None,fail_commit=mode=='commit',fail_cleanup=True)
+                connection=FaultConnection(original(),fail_sql='UPDATE event_playback' if mode=='write' else None,fail_commit=mode=='commit',fail_cleanup=True)
                 connections.append(connection);return connection
             original_view=self.f.app.view_functions['state']
             def changed(slug,monitor=False):

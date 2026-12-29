@@ -30,6 +30,29 @@ def contender(config, environment, number, barrier, output):
 
 @unittest.skipUnless(os.environ.get('IPS_RUN_MARIADB_TESTS')=='1', 'MariaDB integration requires an explicitly enabled test server')
 class MariaDBTests(unittest.TestCase):
+    def test_120_visitors_poll_and_vote_without_lost_updates(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from time import perf_counter
+
+        self.client.get('/party/search?q=test')
+        self.assertEqual(self.post(self.client, '/party/add', video='abcdefghijk').status_code, 200)
+        clients = [self.app.test_client() for _ in range(120)]
+
+        def visit(client):
+            start = perf_counter()
+            poll = client.get('/party/state')
+            with client.session_transaction() as session:
+                csrf = session['csrf']
+            vote = client.post('/party/vote', data={'csrf': csrf, 'video': 'abcdefghijk', 'direction': '1'})
+            return poll.status_code, vote.status_code, perf_counter() - start
+
+        with ThreadPoolExecutor(max_workers=12) as executor:
+            results = list(executor.map(visit, clients))
+        self.assertTrue(all(poll == vote == 200 for poll, vote, _ in results))
+        self.assertEqual(self.client.get('/party/state').json['queue'][0]['votes'], 121)
+        durations = sorted(duration for _, _, duration in results)
+        print(f'120 test visitors, 12 concurrent: poll + vote p95 {durations[113]*1000:.0f} ms on local MariaDB')
+
     post=fixtures.ManagementTests.post
     login=fixtures.ManagementTests.login
     event=fixtures.ManagementTests.event
@@ -76,7 +99,7 @@ class MariaDBTests(unittest.TestCase):
     def test_error_rolls_back_runtime_and_restart_retains_event(self):
         self.client.get('/party/search?q=test')
         self.admin.select_db(self.name)
-        query="SELECT request_key,video_id,votes FROM runtime_queue ORDER BY request_key"
+        query="SELECT request_key,video_id,v_votes FROM event_queue ORDER BY request_key"
         before=self.admin.cursor();before.execute(query);saved=before.fetchall()
         original=self.app.view_functions['add']
         def fail_after_mutation(slug):
@@ -114,7 +137,7 @@ class MariaDBTests(unittest.TestCase):
         cursor.execute('UPDATE schema_version SET version=3')
         self.app=create_app(self.config)
         self.assertEqual(self.runtime_snapshot(),saved)
-        cursor.execute('SELECT payload FROM event_runtime');self.assertEqual(cursor.fetchone()[0],legacy)
+        cursor.execute('SELECT COUNT(*) FROM event_runtime');self.assertEqual(cursor.fetchone()[0],0)
         self.app=create_app(self.config)
         self.assertEqual(self.runtime_snapshot(),saved)
 
@@ -128,6 +151,35 @@ class MariaDBTests(unittest.TestCase):
             self.assertEqual(self.client.get('/party/monitor/state').status_code,200)
         finally:connection.rollback();connection.close()
 
+    def test_alpha7_schema4_import_uses_active_rows_not_stale_json(self):
+        import copy
+        from runtime_storage_v4 import RuntimeStore as OldStore, flatten as old_flatten, schema_statements
+        self.post(self.client,'/party/fallback',playlist='PLtest',action='add')
+        self.client.get('/party/search?q=test')
+        self.post(self.client,'/party/add',video='abcdefghijk')
+        manage=self.client.get('/party/api/ips/v1/manage').json
+        headers={'Authorization':'Bearer '+manage['pairingToken'],'X-IPS-Event':manage['eventId'],'X-IPS-Player-ID':'synthetic-player'}
+        self.client.post('/party/api/ips/v1/sync',headers=headers,json={'videoId':'','playbackState':'unknown'})
+        self.client.get('/')
+        with self.client.session_transaction() as session:csrf=session['csrf']
+        command=self.client.post('/party/api/ips/v1/manage/command',headers={'X-CSRF-Token':csrf},json={'id':'synthetic-command-with-a-long-identifier','action':'start'})
+        self.assertEqual(command.status_code,200)
+        saved=self.runtime_snapshot()
+        self.admin.select_db(self.name)
+        cursor=self.admin.cursor();cursor.execute('SELECT id FROM events');eid=cursor.fetchone()[0]
+        for table in TABLES:cursor.execute(f'DROP TABLE {table}')
+        for sql in schema_statements(False,event_charset='utf8mb4',event_collation='utf8mb4_general_ci'):cursor.execute(sql)
+        def execute(connection,sql,args=()):
+            row=connection.cursor(pymysql.cursors.DictCursor);row.execute(sql.replace('?', '%s'),args);return row
+        OldStore(eid,execute,self.admin).write(old_flatten(saved))
+        stale=copy.deepcopy(saved);stale['namespace']['queue']=[]
+        cursor.execute('INSERT INTO event_runtime VALUES (%s,%s)',(eid,json.dumps(stale)))
+        cursor.execute('UPDATE schema_version SET version=4')
+        self.app=create_app(self.config)
+        self.assertEqual(self.runtime_snapshot(),saved)
+        cursor.execute('SELECT COUNT(*) FROM event_runtime');self.assertEqual(cursor.fetchone()[0],0)
+        cursor.execute('SELECT COUNT(*) FROM runtime_state');self.assertEqual(cursor.fetchone()[0],0)
+
     def test_stale_monitor_changes_do_not_overwrite_committed_player_state(self):
         self.client.get('/party/state')
         original=self.app.view_functions['state']
@@ -136,7 +188,7 @@ class MariaDBTests(unittest.TestCase):
             from flask import g
             g.bridge.ns['visitor_offline']=True
             cursor=self.admin.cursor()
-            cursor.execute('UPDATE runtime_state SET revision=revision+1,fallback_index=17')
+            cursor.execute('UPDATE event_playback SET revision=revision+1,v_fallback_index=17')
             return original(slug,monitor=monitor)
         with patch.dict(self.app.view_functions,{'state':stale}):
             self.assertEqual(self.client.get('/party/monitor/state').status_code,200)
@@ -155,11 +207,11 @@ class MariaDBTests(unittest.TestCase):
             def __init__(inner,raw):inner.raw=raw
             def __getattr__(inner,name):return getattr(inner.raw,name)
             def execute(inner,sql,args=()):
-                if 'FROM runtime_queue WHERE' in sql and not marker['changed']:
+                if 'FROM event_queue r JOIN' in sql and not marker['changed']:
                     marker['changed']=True
                     writer=self.admin.cursor()
-                    writer.execute('UPDATE runtime_queue SET votes=19')
-                    writer.execute('UPDATE runtime_state SET revision=revision+1')
+                    writer.execute('UPDATE event_queue SET v_votes=19')
+                    writer.execute('UPDATE event_playback SET revision=revision+1')
                 return inner.raw.execute(sql,args)
         def connection():
             raw=opened()

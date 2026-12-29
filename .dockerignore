@@ -46,3 +46,11 @@ raspberry-pi/**/__pycache__/
 !narrowcast_routes.py
 
 !runtime_storage.py
+
+!runtime_storage_v4.py
+!runtime_records.py
+!runtime_store_v5.py
+
+!device_records.py
+
+!event_rule_records.py

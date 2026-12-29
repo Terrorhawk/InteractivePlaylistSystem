@@ -164,8 +164,10 @@ class ManagementTests(unittest.TestCase):
         # Existing alpha1 records have no stored target or previous version.
         import sqlite3, json
         db=sqlite3.connect(self.config['SQLITE_TEST_PATH'])
-        db.execute('UPDATE monitor_devices SET action_status=? WHERE id=?',
+        db.execute('UPDATE schema_version SET version=4')
+        db.execute('UPDATE monitor_devices SET device_storage_version=0,action_status=? WHERE id=?',
                    (json.dumps(dict(type='software_update',state='legacy')),device));db.commit();db.close()
+        create_app(self.config)
         self.client.post(heartbeat, headers=headers, json={'monitor_version':'0.2.18-alpha1'})
         self.assertIn(b'Geslaagd', self.client.get('/manage/screens-state').data)
 

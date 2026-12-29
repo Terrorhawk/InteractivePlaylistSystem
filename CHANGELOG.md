@@ -1,6 +1,13 @@
 # Changes since 0.2.12 Alpha2
 
-This covers the changes after the GitHub release named **Interactive Playlist System 0.2.12 Alpha2**, through **0.2.21-alpha7**. That earlier release uses the tag `v0.2.12-alpha1`.
+This covers the changes after the GitHub release named **Interactive Playlist System 0.2.12 Alpha2**, through **0.2.21-alpha8**. That earlier release uses the tag `v0.2.12-alpha1`.
+
+## 0.2.21-alpha8
+
+- Load only the runtime data needed for each request. Monitor previews read a bounded fallback window and player syncs reuse a matching configuration version.
+- Store fixed player, track, command, device and event-rule fields in typed database columns.
+- Migrate active schema 4 state to schema 5. Verify the imported data before deleting obsolete runtime rows and historical payloads.
+- Skip migration at startup once schema 5 has committed. Batch fallback previews and playback metadata, maintain fallback totals on writes, and use indexed vote checks for visible requests.
 
 ## 0.2.21-alpha7
 

@@ -4,6 +4,7 @@ import json
 from .ips_remote import IDENTIFIER, VIDEO
 
 def configuration(bridge, version=None):
+    if getattr(bridge,'store',None):return bridge.store.configuration(bridge,version)
     # Preserve the server's shuffled order; no catalogue or browser credentials.
     tracks = [{"id": str(t.get("id", "")), "title": str(t.get("title", ""))[:180]}
               for t in bridge.ns.get("fallback_tracks", [])
@@ -35,10 +36,15 @@ def reconcile(bridge, payload):
     bridge.put('next_pick', None)
     bridge.ns["current_track"] = dict(id=video, title=payload.get("fallbackTitle", video)[:180])
     # Move the shared fallback cursor past this item when still in the list.
-    for index, track in enumerate(bridge.ns.get("fallback_tracks", [])):
-        if track.get("id") == video:
-            bridge.ns["fallback_index"] = (index+1) % len(bridge.ns["fallback_tracks"])
-            break
+    if getattr(bridge,'store',None):
+        index=bridge.store.fallback_position(video)
+        if index is not None:bridge.ns['fallback_index']=(index+1)%max(1,len(bridge.ns['fallback_tracks']))
+    else:
+        for index, track in enumerate(bridge.ns.get("fallback_tracks", [])):
+            if track.get("id") == video:
+                bridge.ns["fallback_index"] = (index+1) % len(bridge.ns["fallback_tracks"])
+                break
+
 
 def recover(bridge, payload):
     fault = payload.get("fault")
