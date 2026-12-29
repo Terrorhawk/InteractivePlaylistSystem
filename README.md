@@ -84,7 +84,7 @@ This is an alpha release intended for testing.
 
 See [server structure, tests and rollback](REFACTORING.md) for the module boundaries and validation commands. Run `python -m unittest discover -s tests -p "test_*.py"` from this directory after installing `requirements.txt`. Node.js enables the frontend checks; MariaDB integration requires a separately configured disposable test server.
 
-See [CHANGELOG.md](CHANGELOG.md) for changes since the 0.2.12 Alpha2 release and [the current release notes](RELEASE-NOTES-0.2.21-alpha8.md) for update instructions.
+See [CHANGELOG.md](CHANGELOG.md) for changes since the 0.2.12 Alpha2 release and [the current release notes](RELEASE-NOTES-0.2.21-alpha9.md) for update instructions.
 
 ### Offline message formatting
 

@@ -33,6 +33,56 @@ class Scripts(HTMLParser):
 
 @unittest.skipUnless(NODE, 'Node.js is required for JavaScript checks')
 class FrontendTests(unittest.TestCase):
+    def test_visitor_queue_and_monitor_share_track_metadata(self):
+        class Music(fixtures.Music):
+            def search(self, *args, **kwargs):
+                return [dict(videoId=fixtures.A, title='Requested song',
+                             artists=[dict(name='Request artist')], duration='4:07')]
+
+            def get_playlist(self, *args, **kwargs):
+                return dict(title='Playlist', tracks=[dict(
+                    videoId=fixtures.B, title='Fallback song',
+                    artists=[dict(name='Fallback artist')], duration_seconds=184)])
+
+        fixture = fixtures.RuntimeTests()
+        fixture.setUp()
+        self.addCleanup(fixture.tearDown)
+        fixture.app.config['MUSIC_FACTORY'] = Music
+        fixture.post(fixture.client, '/party/fallback', playlist='PLtest', action='add')
+        visitor = fixture.app.test_client()
+        visitor.get('/party/search?q=requested')
+        self.assertEqual(fixture.add(client=visitor).status_code, 200)
+        state = visitor.get('/party/api/modern').json
+        monitor = visitor.get('/party/monitor/state').json
+        for key, title, artist, duration in (
+            ('queue', 'Requested song', 'Request artist', 247),
+            ('fallback', 'Fallback song', 'Fallback artist', 184),
+        ):
+            for response in (state, monitor):
+                track = response[key][0]
+                self.assertEqual(track.get('displayTitle', track['title']), title)
+                self.assertEqual(track['artist'], artist)
+                self.assertEqual(track['duration'], duration)
+
+        scripts = Scripts()
+        scripts.feed(visitor.get('/party/').get_data(as_text=True))
+        source = next(part for part in scripts.parts if 'function appendTrackDetails' in part)
+        source = source.split('async function post', 1)[0]
+        checks = """
+const assert = require('node:assert/strict');
+const document = {createElement: () => ({})};
+function render(track) {
+  const children = [];
+  appendTrackDetails({append(node) { children.push(node.textContent); }}, track);
+  return children;
+}
+assert.deepEqual(render(state.queue[0]), ['Requested song', 'Request artist · 4:07']);
+assert.deepEqual(render(state.fallback[0]), ['Fallback song', 'Fallback artist · 3:04']);
+assert.deepEqual(render({title: 'Unknown details'}), ['Unknown details']);
+"""
+        result = subprocess.run([NODE], input=(source+'\nconst state = '+json.dumps(state)+';\n'+checks).encode('utf-8'), capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr.decode('utf-8'))
+
     def test_rendered_scripts_in_both_languages(self):
         fixture = fixtures.RuntimeTests()
         fixture.setUp()

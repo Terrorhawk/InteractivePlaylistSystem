@@ -126,7 +126,7 @@ function render() {
   byId('empty').hidden = list.length > 0;
   byId('tracks').replaceChildren(...shown.map((track, index) => {
     const row = document.createElement('li');
-    const song=cell('song','');song.append(cell('song-title',track.title));
+    const song=cell('song','');song.append(cell('song-title',track.displayTitle || track.title));
     if(track.artist)song.append(cell('song-artist',track.artist));
     row.append(cell('rank', start + index + 1), song,
       cell('duration', formatTime(track.duration), {{ t('speelduur')|tojson }}));

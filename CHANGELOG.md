@@ -1,6 +1,10 @@
 # Changes since 0.2.12 Alpha2
 
-This covers the changes after the GitHub release named **Interactive Playlist System 0.2.12 Alpha2**, through **0.2.21-alpha8**. That earlier release uses the tag `v0.2.12-alpha1`.
+This covers the changes after the GitHub release named **Interactive Playlist System 0.2.12 Alpha2**, through **0.2.21-alpha9**. That earlier release uses the tag `v0.2.12-alpha1`.
+
+## 0.2.21-alpha9
+
+- Show artist and track duration for requests and upcoming fallback songs on the voting page. The monitor and voting page use the same track metadata.
 
 ## 0.2.21-alpha8
 

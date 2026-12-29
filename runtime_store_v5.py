@@ -253,9 +253,12 @@ class RuntimeStore:
         cutoff=b.clock()-60*self.ns['settings']['nonpositive_expiry_minutes']
         title='CASE WHEN (r.track_overrides & 1)<>0 THEN r.v_title ELSE t.title END AS title'
         duration='CASE WHEN (r.track_present & 8)=0 THEN NULL WHEN (r.track_overrides & 8)<>0 THEN r.v_duration ELSE t.duration END AS duration'
-        fields=title+',r.v_votes AS votes,'+duration if monitor else title+',r.video_id AS id,r.request_key AS `key`,r.v_votes AS votes,r.v_owner AS owner,r.v_timestamp AS `timestamp`,r.v_suppressed_at AS suppressed_at'
+        artist='CASE WHEN (r.track_present & 2)=0 THEN NULL WHEN (r.track_overrides & 2)<>0 THEN r.v_artist ELSE t.artist END AS artist'
+        display_title='CASE WHEN (r.track_present & 4)=0 THEN NULL WHEN (r.track_overrides & 4)<>0 THEN r.v_display_title ELSE t.display_title END AS display_title'
+        fields = ','.join((title, artist, display_title, duration, 'r.v_votes AS votes'))
         args = (self.event_id, cutoff, pinned, preview.get('id', ''))
         if not monitor:
+            fields += ', r.video_id AS id,r.request_key AS `key`,r.v_owner AS owner,r.v_timestamp AS `timestamp`,r.v_suppressed_at AS suppressed_at'
             fields += ', EXISTS (SELECT 1 FROM event_votes v WHERE v.event_id=r.event_id AND v.v_track=r.request_key AND v.v_visitor=?) AS voted'
             args = (visitor, *args)
         rows=self.sql('SELECT '+fields+' FROM event_queue r JOIN event_tracks t ON t.event_id=r.event_id AND t.video_id=r.video_id WHERE r.event_id=? AND (r.v_votes>0 OR COALESCE(r.v_suppressed_at,r.v_timestamp)>? OR r.video_id IN (?,?)) ORDER BY r.v_votes DESC,r.v_timestamp,r.position',args).fetchall()
