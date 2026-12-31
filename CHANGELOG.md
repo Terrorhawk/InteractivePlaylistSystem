@@ -1,6 +1,10 @@
 # Changes since 0.2.12 Alpha2
 
-This covers the changes after the GitHub release named **Interactive Playlist System 0.2.12 Alpha2**, through **0.2.21-alpha9**. That earlier release uses the tag `v0.2.12-alpha1`.
+This covers the changes after the GitHub release named **Interactive Playlist System 0.2.12 Alpha2**, through **0.2.21-alpha10**. That earlier release uses the tag `v0.2.12-alpha1`.
+
+## 0.2.21-alpha10
+
+- Show larger, bold queue positions in the event accent color on the full-screen monitor.
 
 ## 0.2.21-alpha9
 

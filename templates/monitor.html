@@ -28,7 +28,13 @@
   header { grid-column: 1/-1; display: flex; justify-content: space-between; gap: 1rem;
     padding-bottom: .8em; border-bottom: 1px solid var(--ips-border); font-size: clamp(16px, 1.7vw, 32px); }
   header strong, .kicker, .time { color: var(--ips-accent); }
-  .muted, .rank { color: var(--ips-muted); }
+  .muted { color: var(--ips-muted); }
+  #tracks { --rank-size: clamp(26px, min(4vw, 6.6vh), 88px); }
+  .rank {
+    color: var(--ips-accent); font-size: var(--rank-size); font-weight: 850;
+    font-variant-numeric: tabular-nums; letter-spacing: -.04em; line-height: 1;
+    text-align: center;
+  }
   .now { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column;
     justify-content: center; min-height: 0; padding: clamp(16px, 2.7vh, 40px); border: 1px solid var(--ips-border);
     border-radius: 20px; background: linear-gradient(115deg, var(--ips-playing), var(--ips-panel) 75%); }
@@ -54,7 +60,7 @@
   .list-head { flex-shrink: 0; flex-wrap: wrap; display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; }
   h2 { font-size: clamp(20px, min(2.6vw, 4vh), 54px); margin: 0; }
   ol { min-height: 0; flex: 1; list-style: none; display: grid; grid-auto-rows: minmax(0, 1fr); padding: 0; margin: .6rem 0 0; }
-  li { display: grid; grid-template-columns: 2ch minmax(0, 1fr) auto auto; align-items: center;
+  li { display: grid; grid-template-columns: minmax(calc(1.75 * var(--rank-size)), max-content) minmax(0, 1fr) auto auto; align-items: center;
     min-height: 0; gap: clamp(8px, 1.3vw, 28px); padding: clamp(4px, 1vh, 12px) 0; border-bottom: 1px solid var(--ips-border); }
   li:last-child { border: 0; }
   .song { overflow-wrap: anywhere; font-size: clamp(16px, min(2vw, 3.8vh), 42px);
